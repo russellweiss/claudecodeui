@@ -841,6 +841,10 @@ class ResponseCollector {
  */
 router.post('/', validateExternalApiKey, async (req, res) => {
   const { githubUrl, projectPath, message, provider = 'claude', model, githubToken, branchName, sessionId } = req.body;
+  // sessionId is destructured as const. Our cwd-from-jsonl + latest-session-resume
+  // patches need to ASSIGN to it, so use a mutable local. Downstream code that
+  // hands sessionId to the SDK should use resolvedSessionId.
+  let resolvedSessionId = sessionId;
 
   // Parse stream and cleanup as booleans (handle string "true"/"false" from curl)
   const stream = req.body.stream === undefined ? true : (req.body.stream === true || req.body.stream === 'true');
@@ -896,6 +900,13 @@ router.post('/', validateExternalApiKey, async (req, res) => {
         catch (_) {}
       }
       if (!pathOk && sessionId) {
+        // Validate sessionId format before using it in a filesystem path.
+        // Claude/CCUI sessionIds are UUIDs (e.g. 625fa40d-5874-4a2c-89da-a5ead86bbd5c).
+        // Reject anything that could enable traversal or shell metacharacters.
+        const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        if (!SESSION_ID_RE.test(sessionId)) {
+          throw new Error(`Invalid sessionId format: must be UUID (got '${String(sessionId).slice(0, 64)}')`);
+        }
         // Path-encoding (~/.claude/projects/<encoded>) is lossy: '/' and '-' both
         // become '-' in the encoded form. To recover the true project path, find
         // the JSONL and read the `cwd` field from any event line.
@@ -946,8 +957,8 @@ router.post('/', validateExternalApiKey, async (req, res) => {
           }
           if (jsonls.length > 0) {
             jsonls.sort((a, b) => b.mtime - a.mtime);
-            sessionId = jsonls[0].name.replace(/\.jsonl$/, '');
-            console.log(`[agent] resumed latest session for ${finalProjectPath} → ${sessionId}`);
+            resolvedSessionId = jsonls[0].name.replace(/\.jsonl$/, '');
+            console.log(`[agent] resumed latest session for ${finalProjectPath} → ${resolvedSessionId}`);
           }
         } catch (_) {}
       }
@@ -1003,7 +1014,7 @@ router.post('/', validateExternalApiKey, async (req, res) => {
       await queryClaudeSDK(message.trim(), {
         projectPath: finalProjectPath,
         cwd: finalProjectPath,
-        sessionId: sessionId || null,
+        sessionId: resolvedSessionId || null,
         model: model,
         permissionMode: 'bypassPermissions' // Bypass all permissions for API calls
       }, writer);
@@ -1014,7 +1025,7 @@ router.post('/', validateExternalApiKey, async (req, res) => {
       await spawnCursor(message.trim(), {
         projectPath: finalProjectPath,
         cwd: finalProjectPath,
-        sessionId: sessionId || null,
+        sessionId: resolvedSessionId || null,
         model: model || undefined,
         skipPermissions: true // Bypass permissions for Cursor
       }, writer);
@@ -1024,7 +1035,7 @@ router.post('/', validateExternalApiKey, async (req, res) => {
       await queryCodex(message.trim(), {
         projectPath: finalProjectPath,
         cwd: finalProjectPath,
-        sessionId: sessionId || null,
+        sessionId: resolvedSessionId || null,
         model: model || CODEX_MODELS.DEFAULT,
         permissionMode: 'bypassPermissions'
       }, writer);
@@ -1034,7 +1045,7 @@ router.post('/', validateExternalApiKey, async (req, res) => {
       await spawnGemini(message.trim(), {
         projectPath: finalProjectPath,
         cwd: finalProjectPath,
-        sessionId: sessionId || null,
+        sessionId: resolvedSessionId || null,
         model: model,
         skipPermissions: true // CLI mode bypasses permissions
       }, writer);
