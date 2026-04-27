@@ -850,9 +850,9 @@ router.post('/', validateExternalApiKey, async (req, res) => {
   const createBranch = branchName ? true : (req.body.createBranch === true || req.body.createBranch === 'true');
   const createPR = req.body.createPR === true || req.body.createPR === 'true';
 
-  // Validate inputs
-  if (!githubUrl && !projectPath) {
-    return res.status(400).json({ error: 'Either githubUrl or projectPath is required' });
+  // Validate inputs. Allow sessionId-only (server resolves projectPath from JSONL cwd).
+  if (!githubUrl && !projectPath && !sessionId) {
+    return res.status(400).json({ error: 'Either githubUrl, projectPath, or sessionId is required' });
   }
 
   if (!message || !message.trim()) {
@@ -889,14 +889,67 @@ router.post('/', validateExternalApiKey, async (req, res) => {
 
       finalProjectPath = await cloneGitHubRepo(githubUrl.trim(), tokenToUse, targetPath);
     } else {
-      // Use existing project path
-      finalProjectPath = path.resolve(projectPath);
-
-      // Verify the path exists
-      try {
-        await fs.access(finalProjectPath);
-      } catch (error) {
-        throw new Error(`Project path does not exist: ${finalProjectPath}`);
+      const tryProjectPath = projectPath ? path.resolve(projectPath) : null;
+      let pathOk = false;
+      if (tryProjectPath) {
+        try { await fs.access(tryProjectPath); pathOk = true; finalProjectPath = tryProjectPath; }
+        catch (_) {}
+      }
+      if (!pathOk && sessionId) {
+        // Path-encoding (~/.claude/projects/<encoded>) is lossy: '/' and '-' both
+        // become '-' in the encoded form. To recover the true project path, find
+        // the JSONL and read the `cwd` field from any event line.
+        const projectsRoot = path.join(os.homedir(), '.claude', 'projects');
+        try {
+          const dirs = await fs.readdir(projectsRoot);
+          for (const d of dirs) {
+            const candidate = path.join(projectsRoot, d, `${sessionId}.jsonl`);
+            try {
+              await fs.access(candidate);
+              const fh = await fs.open(candidate, 'r');
+              try {
+                const buf = Buffer.alloc(64 * 1024);
+                const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+                const text = buf.slice(0, bytesRead).toString('utf8');
+                const m = text.match(/"cwd"\s*:\s*"([^"]+)"/);
+                if (m && m[1]) {
+                  try {
+                    await fs.access(m[1]);
+                    finalProjectPath = m[1];
+                    pathOk = true;
+                    console.log(`[agent] resolved sessionId ${sessionId} → ${finalProjectPath} (cwd from jsonl)`);
+                    break;
+                  } catch (_) {}
+                }
+              } finally { await fh.close(); }
+            } catch (_) {}
+          }
+        } catch (e) { console.log(`[agent] sessionId scan failed: ${e.message}`); }
+      }
+      if (!pathOk) {
+        throw new Error(`Project path does not exist: ${tryProjectPath || '(none)'} and sessionId scan ${sessionId ? `did not find ${sessionId}` : 'unavailable (no sessionId)'}`);
+      }
+      // If sessionId missing, resume the most-recent session for this project
+      // (instead of starting a new one). Cross-runtime callers (M4) can just
+      // give projectPath and reach the live master-agent CCUI session.
+      if (!sessionId) {
+        const encoded = finalProjectPath.replace(/\//g, '-');
+        const projDir = path.join(os.homedir(), '.claude', 'projects', encoded);
+        try {
+          const files = await fs.readdir(projDir);
+          const jsonls = [];
+          for (const f of files) {
+            if (f.endsWith('.jsonl')) {
+              const stat = await fs.stat(path.join(projDir, f));
+              jsonls.push({ name: f, mtime: stat.mtimeMs });
+            }
+          }
+          if (jsonls.length > 0) {
+            jsonls.sort((a, b) => b.mtime - a.mtime);
+            sessionId = jsonls[0].name.replace(/\.jsonl$/, '');
+            console.log(`[agent] resumed latest session for ${finalProjectPath} → ${sessionId}`);
+          }
+        } catch (_) {}
       }
     }
 
