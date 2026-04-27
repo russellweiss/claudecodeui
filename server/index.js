@@ -1373,11 +1373,26 @@ class WebSocketWriter {
     send(data) {
         if (this.ws.readyState === 1) { // WebSocket.OPEN
             this.ws.send(JSON.stringify(data));
+        } else {
+            const kind = data?.kind;
+            if (kind === 'complete' || kind === 'error') {
+                console.warn(`[WebSocketWriter] Critical "${kind}" message dropped (ws not OPEN). Queuing for reconnect.`);
+                if (!this._pendingCritical) this._pendingCritical = [];
+                this._pendingCritical.push(data);
+            }
         }
     }
 
     updateWebSocket(newRawWs) {
         this.ws = newRawWs;
+        // Flush queued critical messages on reconnect
+        if (this._pendingCritical?.length && newRawWs.readyState === 1) {
+            console.log(`[WebSocketWriter] Flushing ${this._pendingCritical.length} queued critical message(s)`);
+            for (const msg of this._pendingCritical) {
+                newRawWs.send(JSON.stringify(msg));
+            }
+            this._pendingCritical = [];
+        }
     }
 
     setSessionId(sessionId) {
@@ -1557,6 +1572,8 @@ function handleShellConnection(ws) {
                 const provider = data.provider || 'claude';
                 const initialCommand = data.initialCommand;
                 const isPlainShell = data.isPlainShell || (!!initialCommand && !hasSession) || provider === 'plain-shell';
+                const thinkingMode = data.thinkingMode || 'none';
+                const skipPermissions = data.skipPermissions || false;
                 urlDetectionBuffer = '';
                 announcedAuthUrls.clear();
 
@@ -1666,16 +1683,24 @@ function handleShellConnection(ws) {
                             shellCommand = 'cursor-agent';
                         }
                     } else if (provider === 'codex') {
+                        // Build codex CLI flags from frontend state
+                        const codexReasoningMap = { 'none': 'minimal', 'think': 'low', 'think-hard': 'medium', 'think-harder': 'high', 'ultrathink': 'xhigh' };
+                        const reasoningLevel = codexReasoningMap[thinkingMode] || '';
+                        const codexFlags = [];
+                        if (reasoningLevel && reasoningLevel !== 'minimal') {
+                            codexFlags.push(`--config model_reasoning_effort="${reasoningLevel}"`);
+                        }
+                        const flagStr = codexFlags.length ? ' ' + codexFlags.join(' ') : '';
                         // Use codex command; attempt to resume and fall back to a new session when the resume fails.
                         if (hasSession && sessionId) {
                             if (os.platform() === 'win32') {
                                 // PowerShell syntax for fallback
-                                shellCommand = `codex resume "${sessionId}"; if ($LASTEXITCODE -ne 0) { codex }`;
+                                shellCommand = `codex${flagStr} resume "${sessionId}"; if ($LASTEXITCODE -ne 0) { codex${flagStr} }`;
                             } else {
-                                shellCommand = `codex resume "${sessionId}" || codex`;
+                                shellCommand = `codex${flagStr} resume "${sessionId}" || codex${flagStr}`;
                             }
                         } else {
-                            shellCommand = 'codex';
+                            shellCommand = `codex${flagStr}`;
                         }
                     } else if (provider === 'gemini') {
                         const command = initialCommand || 'gemini';
@@ -1705,12 +1730,17 @@ function handleShellConnection(ws) {
                         }
                     } else {
                         // Claude (default provider)
-                        const command = initialCommand || 'claude';
+                        const claudeFlags = [];
+                        if (skipPermissions) {
+                            claudeFlags.push('--dangerously-skip-permissions');
+                        }
+                        const claudeFlagStr = claudeFlags.length ? ' ' + claudeFlags.join(' ') : '';
+                        const command = initialCommand ? `${initialCommand}${claudeFlagStr}` : `claude${claudeFlagStr}`;
                         if (hasSession && sessionId) {
                             if (os.platform() === 'win32') {
-                                shellCommand = `claude --resume "${sessionId}"; if ($LASTEXITCODE -ne 0) { claude }`;
+                                shellCommand = `claude${claudeFlagStr} --resume "${sessionId}"; if ($LASTEXITCODE -ne 0) { claude${claudeFlagStr} }`;
                             } else {
-                                shellCommand = `claude --resume "${sessionId}" || claude`;
+                                shellCommand = `claude${claudeFlagStr} --resume "${sessionId}" || claude${claudeFlagStr}`;
                             }
                         } else {
                             shellCommand = command;

@@ -15,6 +15,8 @@ export type ShellInitMessage = {
   rows: number;
   initialCommand: string | null | undefined;
   isPlainShell: boolean;
+  thinkingMode?: string;
+  skipPermissions?: boolean;
 };
 
 export type ShellResizeMessage = {

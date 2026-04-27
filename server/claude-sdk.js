@@ -479,6 +479,7 @@ async function loadMcpConfig(cwd) {
 async function queryClaudeSDK(command, options = {}, ws) {
   const { sessionId, sessionSummary } = options;
   let capturedSessionId = sessionId;
+  let streamTextBuffer = ''; // accumulate text for error detection
   let sessionCreatedSent = false;
   let tempImagePaths = [];
   let tempDir = null;
@@ -655,7 +656,25 @@ async function queryClaudeSDK(command, options = {}, ws) {
         // session_id already captured
       }
 
-      // Transform and normalize message via adapter
+      // Accumulate stream text for error detection
+      // "Invalid signature in thinking block" arrives split across multiple content_block_deltas
+      if (message?.delta?.text) {
+        streamTextBuffer += message.delta.text;
+      }
+      if (message?.message && typeof message.message === 'string') {
+        streamTextBuffer += message.message;
+      }
+
+      // Detect corrupted thinking block signature — retry as new session
+      if (streamTextBuffer.includes('Invalid signature in thinking block') && sessionId) {
+        console.warn(`[ClaudeSDK] Corrupted thinking block in session ${sessionId}, restarting as new session`);
+        ws.send(createNormalizedMessage({ kind: 'status', text: 'corrupted_session_retry', sessionId, provider: 'claude' }));
+        const retryOptions = { ...options, sessionId: null };
+        return queryClaudeSDK(command, retryOptions, ws);
+      }
+
+      // Transform and normalize message via adapter (skip if already detected error above)
+      if (streamTextBuffer.includes('Invalid signature in thinking block')) continue;
       const transformedMessage = transformMessage(message);
       const sid = capturedSessionId || sessionId || null;
 
@@ -671,6 +690,15 @@ async function queryClaudeSDK(command, options = {}, ws) {
 
       // Extract and send token budget updates from result messages
       if (message.type === 'result') {
+        // Check result message for corrupted thinking block signature
+        const resultText = typeof message.result === 'string' ? message.result : '';
+        if (resultText.includes('Invalid signature in thinking block') && sessionId) {
+          console.warn(`[ClaudeSDK] Corrupted thinking block in result for session ${sessionId}, restarting as new session`);
+          ws.send(createNormalizedMessage({ kind: 'status', text: 'corrupted_session_retry', sessionId, provider: 'claude' }));
+          const retryOptions = { ...options, sessionId: null };
+          return queryClaudeSDK(command, retryOptions, ws);
+        }
+
         const models = Object.keys(message.modelUsage || {});
         if (models.length > 0) {
           // Model info available in result message
@@ -711,6 +739,15 @@ async function queryClaudeSDK(command, options = {}, ws) {
 
     // Clean up temporary image files on error
     await cleanupTempFiles(tempImagePaths, tempDir);
+
+    // Retry without session resume if thinking block signature is invalid (corrupted session history)
+    const isSignatureError = error?.message?.includes('Invalid signature in thinking block');
+    if (isSignatureError && sessionId) {
+      console.warn(`[ClaudeSDK] Corrupted thinking block in session ${sessionId}, retrying as new session`);
+      ws.send(createNormalizedMessage({ kind: 'status', text: 'corrupted_session_retry', sessionId, provider: 'claude' }));
+      const retryOptions = { ...options, sessionId: null };
+      return queryClaudeSDK(command, retryOptions, ws);
+    }
 
     // Check if Claude CLI is installed for a clearer error message
     const installed = await providerAuthService.isProviderInstalled('claude');

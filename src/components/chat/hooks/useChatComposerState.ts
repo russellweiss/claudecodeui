@@ -143,7 +143,12 @@ export function useChatComposerState({
   const [uploadingImages, setUploadingImages] = useState<Map<string, number>>(new Map());
   const [imageErrors, setImageErrors] = useState<Map<string, string>>(new Map());
   const [isTextareaExpanded, setIsTextareaExpanded] = useState(false);
-  const [thinkingMode, setThinkingMode] = useState('none');
+  const [thinkingMode, setThinkingMode] = useState(() => localStorage.getItem('thinkingMode') || 'none');
+
+  // Persist thinkingMode so shell mode can read it
+  useEffect(() => {
+    localStorage.setItem('thinkingMode', thinkingMode);
+  }, [thinkingMode]);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const inputHighlightRef = useRef<HTMLDivElement>(null);
@@ -490,8 +495,11 @@ export function useChatComposerState({
       }
 
       let messageContent = currentInput;
+      // Claude magic-keyword prefixes (think/ultrathink) only apply to Claude.
+      // Codex uses modelReasoningEffort SDK field — injecting the prefix there
+      // just wastes tokens and confuses the prompt.
       const selectedThinkingMode = thinkingModes.find((mode: { id: string; prefix?: string }) => mode.id === thinkingMode);
-      if (selectedThinkingMode && selectedThinkingMode.prefix) {
+      if (selectedThinkingMode && selectedThinkingMode.prefix && provider === 'claude') {
         messageContent = `${selectedThinkingMode.prefix}: ${currentInput}`;
       }
 
@@ -533,7 +541,7 @@ export function useChatComposerState({
 
       const userMessage: ChatMessage = {
         type: 'user',
-        content: currentInput,
+        content: messageContent,
         images: uploadedImages as any,
         timestamp: new Date(),
       };
@@ -608,6 +616,15 @@ export function useChatComposerState({
           },
         });
       } else if (provider === 'codex') {
+        // Map thinking mode IDs to Codex SDK modelReasoningEffort values
+        const codexReasoningMap: Record<string, string> = {
+          'none': 'minimal',
+          'think': 'low',
+          'think-hard': 'medium',
+          'think-harder': 'high',
+          'ultrathink': 'xhigh',
+        };
+        const modelReasoningEffort = codexReasoningMap[thinkingMode] || 'medium';
         sendMessage({
           type: 'codex-command',
           command: messageContent,
@@ -620,6 +637,8 @@ export function useChatComposerState({
             model: codexModel,
             sessionSummary,
             permissionMode: permissionMode === 'plan' ? 'default' : permissionMode,
+            modelReasoningEffort,
+            images: uploadedImages,
           },
         });
       } else if (provider === 'gemini') {

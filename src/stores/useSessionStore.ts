@@ -111,7 +111,20 @@ function computeMerged(server: NormalizedMessage[], realtime: NormalizedMessage[
   if (realtime.length === 0) return server;
   if (server.length === 0) return realtime;
   const serverIds = new Set(server.map(m => m.id));
-  const extra = realtime.filter(m => !serverIds.has(m.id));
+  // Also dedup optimistic user/text: if server already has a user/text with
+  // identical trimmed content, drop the realtime duplicate even though IDs differ.
+  const serverUserTexts = new Set(
+    server
+      .filter((m: any) => m?.role === 'user' && m?.kind === 'text' && typeof m?.content === 'string')
+      .map((m: any) => m.content.trim())
+  );
+  const extra = realtime.filter((m: any) => {
+    if (serverIds.has(m.id)) return false;
+    if (m?.role === 'user' && m?.kind === 'text' && typeof m?.content === 'string') {
+      if (serverUserTexts.has(m.content.trim())) return false;
+    }
+    return true;
+  });
   if (extra.length === 0) return server;
   return [...server, ...extra];
 }
@@ -273,7 +286,23 @@ export function useSessionStore() {
    */
   const appendRealtime = useCallback((sessionId: string, msg: NormalizedMessage) => {
     const slot = getSlot(sessionId);
-    let updated = [...slot.realtimeMessages, msg];
+    let base = slot.realtimeMessages;
+    // Dedup optimistic user echo: if incoming is user/text, drop any prior
+    // user/text realtime entry with identical trimmed content (different ID).
+    const incomingAny = msg as any;
+    if (incomingAny?.role === 'user' && incomingAny?.kind === 'text' && typeof incomingAny?.content === 'string') {
+      const incomingContent = incomingAny.content.trim();
+      if (incomingContent) {
+        const filtered = base.filter((m: any) => {
+          if (m?.role === 'user' && m?.kind === 'text' && typeof m?.content === 'string') {
+            return m.content.trim() !== incomingContent;
+          }
+          return true;
+        });
+        if (filtered.length !== base.length) base = filtered;
+      }
+    }
+    let updated = [...base, msg];
     if (updated.length > MAX_REALTIME_MESSAGES) {
       updated = updated.slice(-MAX_REALTIME_MESSAGES);
     }

@@ -206,7 +206,7 @@ function ChatInterface({
   });
 
   // On WebSocket reconnect, re-fetch the current session's messages from the server
-  // so missed streaming events are shown. Also reset isLoading.
+  // so missed streaming events are shown. Also reset isLoading and check session status.
   const handleWebSocketReconnect = useCallback(async () => {
     if (!selectedProject || !selectedSession) return;
     const providerVal = (localStorage.getItem('selected-provider') as LLMProvider) || 'claude';
@@ -217,7 +217,27 @@ function ChatInterface({
     });
     setIsLoading(false);
     setCanAbortSession(false);
-  }, [selectedProject, selectedSession, sessionStore, setIsLoading, setCanAbortSession]);
+    // Ask backend if session is actually still processing
+    sendMessage({ type: 'check-session-status', sessionId: selectedSession.id, provider });
+  }, [selectedProject, selectedSession, sessionStore, setIsLoading, setCanAbortSession, sendMessage, provider]);
+
+  // Safety timeout: if isLoading stays true 30s with no new messages, check with backend
+  const lastMessageTimeRef = useRef(Date.now());
+  useEffect(() => {
+    if (latestMessage) lastMessageTimeRef.current = Date.now();
+  }, [latestMessage]);
+
+  useEffect(() => {
+    if (!isLoading || !selectedSession?.id) return;
+    const interval = setInterval(() => {
+      const silentMs = Date.now() - lastMessageTimeRef.current;
+      if (silentMs >= 30_000) {
+        console.warn('[ChatInterface] isLoading stuck for 30s with no messages. Checking session status.');
+        sendMessage({ type: 'check-session-status', sessionId: selectedSession.id, provider });
+      }
+    }, 10_000);
+    return () => clearInterval(interval);
+  }, [isLoading, selectedSession?.id, sendMessage, provider]);
 
   useChatRealtimeHandlers({
     latestMessage,

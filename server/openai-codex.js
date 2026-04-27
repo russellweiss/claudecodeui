@@ -13,6 +13,8 @@
  * - getActiveCodexSessions() - List all active sessions
  */
 
+import { promises as fs } from 'fs';
+import path from 'path';
 import { Codex } from '@openai/codex-sdk';
 import { notifyRunFailed, notifyRunStopped } from './services/notification-orchestrator.js';
 import { sessionsService } from './modules/providers/services/sessions.service.js';
@@ -21,6 +23,79 @@ import { createNormalizedMessage } from './shared/utils.js';
 
 // Track active sessions
 const activeCodexSessions = new Map();
+
+/**
+ * Save base64 images to temp files under cwd and build Codex SDK UserInput array.
+ * Uses Codex SDK's native `local_image` content part — agent sees pixels, not path string.
+ */
+async function handleCodexImages(command, images, cwd) {
+  const tempImagePaths = [];
+  let tempDir = null;
+
+  console.log(`[Codex] handleCodexImages: ${images ? images.length : 0} image(s) received, cwd=${cwd}`);
+
+  if (!images || images.length === 0) {
+    // No images — return plain string so SDK still gets original shape
+    return { input: command, tempImagePaths, tempDir };
+  }
+
+  try {
+    const workingDir = cwd || process.cwd();
+    tempDir = path.join(workingDir, '.tmp', 'images', Date.now().toString());
+    await fs.mkdir(tempDir, { recursive: true });
+
+    for (const [index, image] of images.entries()) {
+      const matches = image?.data?.match(/^data:([^;]+);base64,(.+)$/);
+      if (!matches) {
+        console.error('[Codex] Invalid image data format at index', index, 'keys=', image ? Object.keys(image) : 'null');
+        continue;
+      }
+      const [, mimeType, base64Data] = matches;
+      const extension = mimeType.split('/')[1] || 'png';
+      const filename = `image_${index}.${extension}`;
+      const filepath = path.join(tempDir, filename);
+      await fs.writeFile(filepath, Buffer.from(base64Data, 'base64'));
+      tempImagePaths.push(filepath);
+      console.log(`[Codex] Saved image ${index} -> ${filepath} (${base64Data.length} b64 chars)`);
+    }
+
+    // Build UserInput[] — text first (if any), then one local_image part per file
+    const parts = [];
+    if (command && command.length > 0) {
+      parts.push({ type: 'text', text: command });
+    }
+    for (const p of tempImagePaths) {
+      parts.push({ type: 'local_image', path: p });
+    }
+
+    // Fall back to plain string if no images actually saved (all invalid)
+    const input = tempImagePaths.length > 0
+      ? parts
+      : (command || '');
+
+    console.log(`[Codex] Built UserInput[]: ${parts.length} part(s), ${tempImagePaths.length} image(s)`);
+    return { input, tempImagePaths, tempDir };
+  } catch (error) {
+    console.error('[Codex] Error processing images:', error);
+    return { input: command, tempImagePaths, tempDir };
+  }
+}
+
+async function cleanupCodexTempFiles(tempImagePaths, tempDir) {
+  if (!tempImagePaths || tempImagePaths.length === 0) return;
+  try {
+    for (const p of tempImagePaths) {
+      await fs.unlink(p).catch(err => console.error(`[Codex] Failed to delete ${p}:`, err));
+    }
+    if (tempDir) {
+      await fs.rm(tempDir, { recursive: true, force: true }).catch(err =>
+        console.error(`[Codex] Failed to delete ${tempDir}:`, err)
+      );
+    }
+  } catch (error) {
+    console.error('[Codex] Cleanup error:', error);
+  }
+}
 
 /**
  * Transform Codex SDK event to WebSocket message format
@@ -199,11 +274,22 @@ export async function queryCodex(command, options = {}, ws) {
     cwd,
     projectPath,
     model,
-    permissionMode = 'default'
+    permissionMode = 'default',
+    modelReasoningEffort,
+    images
   } = options;
 
   const workingDirectory = cwd || projectPath || process.cwd();
+  console.log(`[Codex] queryCodex entry: images=${Array.isArray(images) ? images.length : typeof images}, optionKeys=${Object.keys(options).join(',')}`);
+  let tempImagePaths = [];
+  let tempDir = null;
   const { sandboxMode, approvalPolicy } = mapPermissionModeToCodexOptions(permissionMode);
+
+  // Validate reasoning effort against Codex SDK's allowed values
+  // Floor at 'low' — 'minimal' breaks tools like web_search (400 error)
+  const VALID_REASONING = ['low', 'medium', 'high', 'xhigh'];
+  const rawEffort = modelReasoningEffort === 'minimal' ? 'low' : modelReasoningEffort;
+  const reasoningEffort = VALID_REASONING.includes(rawEffort) ? rawEffort : undefined;
 
   let codex;
   let thread;
@@ -221,8 +307,10 @@ export async function queryCodex(command, options = {}, ws) {
       skipGitRepoCheck: true,
       sandboxMode,
       approvalPolicy,
-      model
+      model,
+      ...(reasoningEffort ? { modelReasoningEffort: reasoningEffort } : {})
     };
+    console.log(`[codex] model=${model || 'default'} reasoningEffort=${reasoningEffort || '(none/default)'} sandbox=${sandboxMode} approval=${approvalPolicy}`);
 
     // Start or resume thread
     if (sessionId) {
@@ -246,8 +334,14 @@ export async function queryCodex(command, options = {}, ws) {
     // Send session created event
     sendMessage(ws, createNormalizedMessage({ kind: 'session_created', newSessionId: currentSessionId, sessionId: currentSessionId, provider: 'codex' }));
 
-    // Execute with streaming
-    const streamedTurn = await thread.runStreamed(command, {
+    // Save attached images to temp files, build UserInput[] with native local_image parts
+    const imageResult = await handleCodexImages(command, images, workingDirectory);
+    tempImagePaths = imageResult.tempImagePaths;
+    tempDir = imageResult.tempDir;
+    const finalInput = imageResult.input;
+
+    // Execute with streaming (Input = string | UserInput[])
+    const streamedTurn = await thread.runStreamed(finalInput, {
       signal: abortController.signal
     });
 
@@ -336,6 +430,8 @@ export async function queryCodex(command, options = {}, ws) {
         session.status = session.status === 'aborted' ? 'aborted' : 'completed';
       }
     }
+    // Clean up temp image files
+    await cleanupCodexTempFiles(tempImagePaths, tempDir);
   }
 }
 

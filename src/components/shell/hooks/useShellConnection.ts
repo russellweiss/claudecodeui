@@ -152,6 +152,8 @@ export function useShellConnection({
               rows: currentTerminal.rows,
               initialCommand: initialCommandRef.current,
               isPlainShell: isPlainShellRef.current,
+              thinkingMode: localStorage.getItem('thinkingMode') || undefined,
+              skipPermissions: (() => { try { return JSON.parse(localStorage.getItem('claude-settings') || '{}').skipPermissions || undefined; } catch { return undefined; } })(),
             });
           }, TERMINAL_INIT_DELAY_MS);
         };
