@@ -18,6 +18,9 @@ interface VersionUpgradeModalProps {
 }
 
 const RELOAD_COUNTDOWN_START = 30;
+const IN_APP_UPDATES_ENABLED = false;
+const MANAGED_UPDATE_COMMAND = 'Managed Wake branch + npm install + npm run build + systemctl restart <service>';
+const MANAGED_UPDATE_NOTICE = 'In-app updates are disabled for this managed Wake CloudCLI instance. Update the maintained Wake branch, rebuild, and restart the systemd service instead.';
 
 export function VersionUpgradeModal({
     isOpen,
@@ -28,11 +31,13 @@ export function VersionUpgradeModal({
     installMode
 }: VersionUpgradeModalProps) {
     const { t } = useTranslation('common');
-    const upgradeCommand = installMode === 'npm'
-        ? t('versionUpdate.npmUpgradeCommand')
-        : IS_PLATFORM
-            ? 'npm run update:platform'
-            : 'git checkout main && git pull && npm install';
+    const upgradeCommand = IN_APP_UPDATES_ENABLED
+        ? installMode === 'npm'
+            ? t('versionUpdate.npmUpgradeCommand')
+            : IS_PLATFORM
+                ? 'npm run update:platform'
+                : 'git checkout main && git pull && npm install'
+        : MANAGED_UPDATE_COMMAND;
     const [isUpdating, setIsUpdating] = useState(false);
     const [updateOutput, setUpdateOutput] = useState('');
     const [updateError, setUpdateError] = useState('');
@@ -197,7 +202,7 @@ export function VersionUpgradeModal({
                             </code>
                         </div>
                         <p className="text-xs text-gray-600 dark:text-gray-400">
-                            {t('versionUpdate.manualUpgradeHint')}
+                            {IN_APP_UPDATES_ENABLED ? t('versionUpdate.manualUpgradeHint') : MANAGED_UPDATE_NOTICE}
                         </p>
                     </div>
                 )}
@@ -210,7 +215,7 @@ export function VersionUpgradeModal({
                     >
                         {updateOutput ? t('versionUpdate.buttons.close') : t('versionUpdate.buttons.later')}
                     </button>
-                    {!updateOutput && (
+                    {!updateOutput && IN_APP_UPDATES_ENABLED && (
                         <>
                             <button
                                 onClick={() => copyTextToClipboard(upgradeCommand)}

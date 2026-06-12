@@ -233,6 +233,12 @@ app.use(express.static(path.join(APP_ROOT, 'dist'), {
 // System update endpoint
 app.post('/api/system/update', authenticateToken, async (req, res) => {
     try {
+        if (process.env.CLOUDCLI_ENABLE_IN_APP_UPDATE !== 'true') {
+            return res.status(403).json({
+                error: 'In-app updates are disabled on this managed Wake CloudCLI instance. Update the maintained Wake branch, rebuild, and restart the systemd service instead.'
+            });
+        }
+
         // Get the project root directory (parent of server directory)
         const projectRoot = APP_ROOT;
 
