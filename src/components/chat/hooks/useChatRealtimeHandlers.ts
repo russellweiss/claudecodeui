@@ -100,14 +100,32 @@ export function useChatRealtimeHandlers({
 }: UseChatRealtimeHandlersArgs) {
   const paletteOps = usePaletteOps();
   const lastProcessedMessageRef = useRef<LatestChatMessage | null>(null);
+  const visibleSessionIdRef = useRef<string | null>(selectedSession?.id || currentSessionId || null);
 
   useEffect(() => {
     if (!latestMessage) return;
     if (lastProcessedMessageRef.current === latestMessage) return;
     lastProcessedMessageRef.current = latestMessage;
 
-    const activeViewSessionId =
-      selectedSession?.id || currentSessionId || null;
+    const renderedViewSessionId = selectedSession?.id || currentSessionId || null;
+    if (renderedViewSessionId) {
+      visibleSessionIdRef.current = renderedViewSessionId;
+    }
+
+    const activeViewSessionId = renderedViewSessionId || visibleSessionIdRef.current;
+
+    const shouldActivateIncomingSession = (sessionId: string) =>
+      !activeViewSessionId
+      || sessionId === activeViewSessionId
+      || sessionId === visibleSessionIdRef.current;
+
+    const activateIncomingSession = (sessionId: string) => {
+      visibleSessionIdRef.current = sessionId;
+      sessionStore.setActiveSession(sessionId);
+      if (!selectedSession?.id && currentSessionId !== sessionId) {
+        setCurrentSessionId(sessionId);
+      }
+    };
 
     /* ---------------------------------------------------------------- */
     /*  Legacy messages (no `kind` field) — handle and return           */
@@ -186,6 +204,9 @@ export function useChatRealtimeHandlers({
     if (msg.kind === 'stream_delta') {
       const text = msg.content || '';
       if (!text) return;
+      if (sid && shouldActivateIncomingSession(sid)) {
+        activateIncomingSession(sid);
+      }
       accumulatedStreamRef.current += text;
       if (!streamTimerRef.current) {
         streamTimerRef.current = window.setTimeout(() => {
@@ -204,6 +225,9 @@ export function useChatRealtimeHandlers({
         streamTimerRef.current = null;
       }
       if (sid) {
+        if (shouldActivateIncomingSession(sid)) {
+          activateIncomingSession(sid);
+        }
         if (accumulatedStreamRef.current) {
           sessionStore.updateStreaming(sid, accumulatedStreamRef.current, provider);
         }
@@ -222,6 +246,9 @@ export function useChatRealtimeHandlers({
       && msg.kind !== 'permission_cancelled';
 
     if (sid && shouldPersist) {
+      if (shouldActivateIncomingSession(sid)) {
+        activateIncomingSession(sid);
+      }
       sessionStore.appendRealtime(sid, msg as NormalizedMessage);
     }
 
@@ -233,9 +260,8 @@ export function useChatRealtimeHandlers({
 
         // We no longer synthesize client-side placeholder IDs. Until the provider
         // announces `session_created`, the active id is expected to be null.
-        if (!currentSessionId) {
-          console.log('Session created with ID:', newSessionId);
-          console.log('Existing session ID:', currentSessionId);
+        activateIncomingSession(newSessionId);
+        if (currentSessionId !== newSessionId) {
           setCurrentSessionId(newSessionId);
           setPendingPermissionRequests((prev) =>
             prev.map((r) => (r.sessionId ? r : { ...r, sessionId: newSessionId })),
@@ -293,13 +319,15 @@ export function useChatRealtimeHandlers({
         const isVisibleSession =
           Boolean(
             sid
-            && sid === activeViewSessionId,
+            && (sid === activeViewSessionId || sid === visibleSessionIdRef.current),
           );
 
         if (actualSessionId && sid && actualSessionId !== sid) {
           sessionStore.replaceSessionId(sid, actualSessionId);
 
           if (isVisibleSession) {
+            visibleSessionIdRef.current = actualSessionId;
+            sessionStore.setActiveSession(actualSessionId);
             setCurrentSessionId(actualSessionId);
           }
 
