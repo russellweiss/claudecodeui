@@ -13,6 +13,8 @@
  * - getActiveCodexSessions() - List all active sessions
  */
 
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
 import { Codex } from '@openai/codex-sdk';
 import { notifyRunFailed, notifyRunStopped } from './services/notification-orchestrator.js';
 import { sessionsService } from './modules/providers/services/sessions.service.js';
@@ -22,6 +24,64 @@ import { createNormalizedMessage } from './shared/utils.js';
 
 // Track active sessions
 const activeCodexSessions = new Map();
+
+async function handleCodexImages(command, images, cwd) {
+  const tempImagePaths = [];
+  let tempDir = null;
+
+  if (!images || images.length === 0) {
+    return { input: command, tempImagePaths, tempDir };
+  }
+
+  try {
+    const workingDir = cwd || process.cwd();
+    tempDir = path.join(workingDir, '.tmp', 'images', Date.now().toString());
+    await fs.mkdir(tempDir, { recursive: true });
+
+    for (const [index, image] of images.entries()) {
+      const matches = image?.data?.match(/^data:([^;]+);base64,(.+)$/);
+      if (!matches) {
+        console.error('[Codex] Invalid image data format at index', index);
+        continue;
+      }
+      const [, mimeType, base64Data] = matches;
+      const extension = mimeType.split('/')[1] || 'png';
+      const filepath = path.join(tempDir, `image_${index}.${extension}`);
+      await fs.writeFile(filepath, Buffer.from(base64Data, 'base64'));
+      tempImagePaths.push(filepath);
+    }
+
+    const parts = [];
+    if (command && command.length > 0) {
+      parts.push({ type: 'text', text: command });
+    }
+    for (const imagePath of tempImagePaths) {
+      parts.push({ type: 'local_image', path: imagePath });
+    }
+
+    return {
+      input: tempImagePaths.length > 0 ? parts : (command || ''),
+      tempImagePaths,
+      tempDir,
+    };
+  } catch (error) {
+    console.error('[Codex] Error processing images:', error);
+    return { input: command, tempImagePaths, tempDir };
+  }
+}
+
+async function cleanupCodexTempFiles(tempImagePaths, tempDir) {
+  try {
+    for (const imagePath of tempImagePaths || []) {
+      await fs.unlink(imagePath).catch((error) => console.error(`[Codex] Failed to delete ${imagePath}:`, error));
+    }
+    if (tempDir) {
+      await fs.rm(tempDir, { recursive: true, force: true }).catch((error) => console.error(`[Codex] Failed to delete ${tempDir}:`, error));
+    }
+  } catch (error) {
+    console.error('[Codex] Cleanup error:', error);
+  }
+}
 
 function readUsageNumber(value) {
   const parsed = Number(value);
@@ -228,7 +288,9 @@ export async function queryCodex(command, options = {}, ws) {
     cwd,
     projectPath,
     model,
-    permissionMode = 'default'
+    permissionMode = 'default',
+    modelReasoningEffort,
+    images
   } = options;
 
   const resolvedModel = await providerModelsService.resolveResumeModel(
@@ -239,12 +301,19 @@ export async function queryCodex(command, options = {}, ws) {
 
   const workingDirectory = cwd || projectPath || process.cwd();
   const { sandboxMode, approvalPolicy } = mapPermissionModeToCodexOptions(permissionMode);
+  const validReasoningEfforts = ['low', 'medium', 'high', 'xhigh'];
+  const normalizedReasoningEffort = modelReasoningEffort === 'minimal' ? 'low' : modelReasoningEffort;
+  const reasoningEffort = validReasoningEfforts.includes(normalizedReasoningEffort)
+    ? normalizedReasoningEffort
+    : undefined;
 
   let codex;
   let thread;
   let capturedSessionId = sessionId;
   let sessionCreatedSent = false;
   let terminalFailure = null;
+  let tempImagePaths = [];
+  let tempDir = null;
   const abortController = new AbortController();
 
   try {
@@ -257,7 +326,8 @@ export async function queryCodex(command, options = {}, ws) {
       skipGitRepoCheck: true,
       sandboxMode,
       approvalPolicy,
-      model: resolvedModel
+      model: resolvedModel,
+      ...(reasoningEffort ? { modelReasoningEffort: reasoningEffort } : {})
     };
 
     // Start or resume thread
@@ -285,8 +355,12 @@ export async function queryCodex(command, options = {}, ws) {
       registerSession(capturedSessionId);
     }
 
+    const imageResult = await handleCodexImages(command, images, workingDirectory);
+    tempImagePaths = imageResult.tempImagePaths;
+    tempDir = imageResult.tempDir;
+
     // Execute with streaming
-    const streamedTurn = await thread.runStreamed(command, {
+    const streamedTurn = await thread.runStreamed(imageResult.input, {
       signal: abortController.signal
     });
 
@@ -398,6 +472,8 @@ export async function queryCodex(command, options = {}, ws) {
     }
 
   } finally {
+    await cleanupCodexTempFiles(tempImagePaths, tempDir);
+
     // Update session status
     if (capturedSessionId) {
       const session = activeCodexSessions.get(capturedSessionId);

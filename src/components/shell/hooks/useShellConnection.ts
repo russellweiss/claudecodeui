@@ -158,6 +158,15 @@ export function useShellConnection({
               initialCommand: initialCommandRef.current,
               isPlainShell: isPlainShellRef.current,
               forceRestart,
+              skipPermissions: (() => {
+                try {
+                  const settings = JSON.parse(localStorage.getItem('claude-settings') || '{}');
+                  return Boolean(settings.skipPermissions);
+                } catch {
+                  return false;
+                }
+              })(),
+              thinkingMode: localStorage.getItem('thinkingMode') || 'none',
             });
           }, TERMINAL_INIT_DELAY_MS);
         };

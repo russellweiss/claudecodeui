@@ -514,6 +514,7 @@ async function queryClaudeSDK(command, options = {}, ws) {
   let sessionCreatedSent = false;
   let tempImagePaths = [];
   let tempDir = null;
+  let streamTextBuffer = '';
 
   const emitNotification = (event) => {
     notifyUserIfEnabled({
@@ -702,6 +703,27 @@ async function queryClaudeSDK(command, options = {}, ws) {
         // session_id already captured
       }
 
+      const deltaText = message?.delta?.text;
+      if (typeof deltaText === 'string') {
+        streamTextBuffer += deltaText;
+      }
+      if (typeof message?.message === 'string') {
+        streamTextBuffer += message.message;
+      }
+      if (typeof message?.result === 'string') {
+        streamTextBuffer += message.result;
+      }
+
+      if (streamTextBuffer.includes('Invalid signature in thinking block') && sessionId) {
+        console.warn(`[ClaudeSDK] Corrupted thinking block in session ${sessionId}, retrying as new session`);
+        ws.send(createNormalizedMessage({ kind: 'status', text: 'corrupted_session_retry', sessionId, provider: 'claude' }));
+        return queryClaudeSDK(command, { ...options, sessionId: null }, ws);
+      }
+
+      if (streamTextBuffer.includes('Invalid signature in thinking block')) {
+        continue;
+      }
+
       // Transform and normalize message via adapter
       const transformedMessage = transformMessage(message);
       const sid = capturedSessionId || sessionId || null;
@@ -752,6 +774,12 @@ async function queryClaudeSDK(command, options = {}, ws) {
 
     // Clean up temporary image files on error
     await cleanupTempFiles(tempImagePaths, tempDir);
+
+    if (error?.message?.includes('Invalid signature in thinking block') && sessionId) {
+      console.warn(`[ClaudeSDK] Corrupted thinking block in session ${sessionId}, retrying as new session`);
+      ws.send(createNormalizedMessage({ kind: 'status', text: 'corrupted_session_retry', sessionId, provider: 'claude' }));
+      return queryClaudeSDK(command, { ...options, sessionId: null }, ws);
+    }
 
     // Check if Claude CLI is installed for a clearer error message
     const installed = await providerAuthService.isProviderInstalled('claude');

@@ -27,7 +27,7 @@ export const CODEX_FALLBACK_MODELS: ProviderModelsDefinition = {
     { value: 'gpt-5.3-codex', label: 'gpt-5.3-codex' },
     { value: 'gpt-5.2', label: 'gpt-5.2' },
   ],
-  DEFAULT: 'gpt-5.4',
+  DEFAULT: 'gpt-5.5',
 };
 
 type CodexCachedModel = {

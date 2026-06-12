@@ -701,6 +701,18 @@ export function useChatComposerState({
             model: codexModel,
             sessionSummary,
             permissionMode: permissionMode === 'plan' ? 'default' : permissionMode,
+            images: uploadedImages,
+            modelReasoningEffort: (() => {
+              const codexReasoningMap: Record<string, string> = {
+                none: 'minimal',
+                think: 'low',
+                'think-hard': 'medium',
+                'think-harder': 'high',
+                ultrathink: 'xhigh',
+              };
+              const selectedReasoning = codexReasoningMap[safeLocalStorage.getItem('thinkingMode') || 'none'];
+              return selectedReasoning === 'minimal' ? undefined : selectedReasoning;
+            })(),
           },
         });
       } else if (provider === 'gemini') {

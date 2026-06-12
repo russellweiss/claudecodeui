@@ -19,6 +19,8 @@ type ShellIncomingMessage = {
   initialCommand?: string;
   isPlainShell?: boolean;
   forceRestart?: boolean;
+  skipPermissions?: boolean;
+  thinkingMode?: string;
 };
 
 type PtySessionEntry = {
@@ -92,6 +94,8 @@ function buildShellCommand(
     readBoolean(message.isPlainShell) ||
     (!!initialCommand && !hasSession) ||
     provider === 'plain-shell';
+  const skipPermissions = readBoolean(message.skipPermissions);
+  const thinkingMode = readString(message.thinkingMode, 'none');
 
   if (isPlainShell) {
     return initialCommand;
@@ -105,13 +109,24 @@ function buildShellCommand(
   }
 
   if (provider === 'codex') {
+    const codexReasoningMap: Record<string, string> = {
+      none: 'minimal',
+      think: 'low',
+      'think-hard': 'medium',
+      'think-harder': 'high',
+      ultrathink: 'xhigh',
+    };
+    const reasoningLevel = codexReasoningMap[thinkingMode] || '';
+    const codexFlagStr = reasoningLevel && reasoningLevel !== 'minimal'
+      ? ` --config model_reasoning_effort="${reasoningLevel}"`
+      : '';
     if (hasSession && sessionId) {
       if (os.platform() === 'win32') {
-        return `codex resume "${sessionId}"; if ($LASTEXITCODE -ne 0) { codex }`;
+        return `codex${codexFlagStr} resume "${sessionId}"; if ($LASTEXITCODE -ne 0) { codex${codexFlagStr} }`;
       }
-      return `codex resume "${sessionId}" || codex`;
+      return `codex${codexFlagStr} resume "${sessionId}" || codex${codexFlagStr}`;
     }
-    return 'codex';
+    return `codex${codexFlagStr}`;
   }
 
   if (provider === 'gemini') {
@@ -144,12 +159,13 @@ function buildShellCommand(
     return initialCommand || 'opencode';
   }
 
-  const command = initialCommand || 'claude';
+  const claudeFlagStr = skipPermissions ? ' --dangerously-skip-permissions' : '';
+  const command = initialCommand ? `${initialCommand}${claudeFlagStr}` : `claude${claudeFlagStr}`;
   if (hasSession && sessionId) {
     if (os.platform() === 'win32') {
-      return `claude --resume "${sessionId}"; if ($LASTEXITCODE -ne 0) { claude }`;
+      return `claude${claudeFlagStr} --resume "${sessionId}"; if ($LASTEXITCODE -ne 0) { claude${claudeFlagStr} }`;
     }
-    return `claude --resume "${sessionId}" || claude`;
+    return `claude${claudeFlagStr} --resume "${sessionId}" || claude${claudeFlagStr}`;
   }
   return command;
 }
