@@ -3,7 +3,6 @@ import { spawn } from 'child_process';
 import crossSpawn from 'cross-spawn';
 
 import { sessionsDb } from './modules/database/index.js';
-import { sessionsService } from './modules/providers/services/sessions.service.js';
 import { providerAuthService } from './modules/providers/services/provider-auth.service.js';
 import { providerModelsService } from './modules/providers/services/provider-models.service.js';
 import { notifyRunFailed, notifyRunStopped } from './services/notification-orchestrator.js';
@@ -53,11 +52,9 @@ async function spawnGrok(command, options = {}, ws) {
     let capturedSessionId = sessionId || processKey;
     let actualSessionId = sessionId || null;
     let sessionCreatedSent = false;
-    let stdoutLineBuffer = '';
+    let stdoutBuffer = '';
     let terminalNotificationSent = false;
     let grokProcess = null;
-    let sawStreamEnd = false;
-    let lastThoughtStatusAt = 0;
 
     const notifyTerminalState = ({ code = null, error = null } = {}) => {
       if (terminalNotificationSent) {
@@ -137,18 +134,21 @@ async function spawnGrok(command, options = {}, ws) {
       }
     };
 
-    const processGrokOutputLine = (line) => {
-      if (!line || !line.trim()) {
+    const processGrokFinalOutput = (output) => {
+      const trimmedOutput = typeof output === 'string' ? output.trim() : '';
+      if (!trimmedOutput) {
         return;
       }
 
       let response;
       try {
-        response = JSON.parse(line);
-      } catch {
+        response = JSON.parse(trimmedOutput);
+      } catch (error) {
+        const errorContent = error instanceof Error ? error.message : String(error);
+        console.error('[Grok] Failed to parse final JSON output:', errorContent);
         ws.send(createNormalizedMessage({
-          kind: 'stream_delta',
-          content: line,
+          kind: 'error',
+          content: `Failed to parse Grok response: ${errorContent}`,
           sessionId: capturedSessionId || sessionId || null,
           provider: 'grok',
         }));
@@ -160,49 +160,28 @@ async function spawnGrok(command, options = {}, ws) {
         registerActualSession(eventSessionId);
       }
 
-      if (response.type === 'thought') {
-        const now = Date.now();
-        if (now - lastThoughtStatusAt > 5_000) {
-          lastThoughtStatusAt = now;
-          ws.send(createNormalizedMessage({
-            kind: 'status',
-            text: 'Thinking',
-            sessionId: capturedSessionId || sessionId || null,
-            provider: 'grok',
-          }));
-        }
+      const content = typeof response.text === 'string'
+        ? response.text
+        : (typeof response.message === 'string' ? response.message : '');
+
+      if (!content.trim()) {
         return;
       }
 
-      try {
-        const normalized = sessionsService.normalizeMessage(
-          'grok',
-          response,
-          capturedSessionId || sessionId || null,
-        );
-        for (const msg of normalized) {
-          if (msg.kind === 'stream_end') {
-            sawStreamEnd = true;
-          }
-          ws.send(msg);
-        }
-      } catch (error) {
-        const errorContent = error instanceof Error ? error.message : String(error);
-        console.error('[Grok] Failed to process JSON output:', errorContent);
-        ws.send(createNormalizedMessage({
-          kind: 'error',
-          content: errorContent,
-          sessionId: capturedSessionId || sessionId || null,
-          provider: 'grok',
-        }));
-      }
+      ws.send(createNormalizedMessage({
+        kind: 'text',
+        role: 'assistant',
+        content,
+        sessionId: capturedSessionId || sessionId || null,
+        provider: 'grok',
+      }));
     };
 
     void providerModelsService.resolveResumeModel('grok', sessionId, model).then((resolvedModel) => {
       const args = [
         '--cwd', workingDir,
         '--no-alt-screen',
-        '--output-format', 'streaming-json',
+        '--output-format', 'json',
         '--permission-mode', resolvePermissionMode(options, options.toolsSettings),
       ];
 
@@ -239,16 +218,16 @@ async function spawnGrok(command, options = {}, ws) {
       activeGrokProcesses.set(capturedSessionId, grokProcess);
       grokProcess.sessionId = capturedSessionId;
       registerVisibleSession(capturedSessionId);
+      ws.send(createNormalizedMessage({
+        kind: 'status',
+        text: 'Thinking',
+        sessionId: capturedSessionId || sessionId || null,
+        provider: 'grok',
+      }));
       grokProcess.stdin.end();
 
       grokProcess.stdout.on('data', (data) => {
-        stdoutLineBuffer += data.toString();
-        const completeLines = stdoutLineBuffer.split(/\r?\n/);
-        stdoutLineBuffer = completeLines.pop() || '';
-
-        completeLines.forEach((line) => {
-          processGrokOutputLine(line.trim());
-        });
+        stdoutBuffer += data.toString();
       });
 
       grokProcess.stderr.on('data', (data) => {
@@ -266,23 +245,21 @@ async function spawnGrok(command, options = {}, ws) {
       });
 
       grokProcess.on('close', async (code) => {
-        if (stdoutLineBuffer.trim()) {
-          processGrokOutputLine(stdoutLineBuffer.trim());
-          stdoutLineBuffer = '';
+        if (code === 0 && stdoutBuffer.trim()) {
+          processGrokFinalOutput(stdoutBuffer);
         }
+        stdoutBuffer = '';
 
         const finalSessionId = actualSessionId || capturedSessionId || sessionId || processKey;
         activeGrokProcesses.delete(finalSessionId);
         activeGrokProcesses.delete(capturedSessionId);
         activeGrokProcesses.delete(processKey);
 
-        if (!sawStreamEnd) {
-          ws.send(createNormalizedMessage({
-            kind: 'stream_end',
-            sessionId: capturedSessionId,
-            provider: 'grok',
-          }));
-        }
+        ws.send(createNormalizedMessage({
+          kind: 'stream_end',
+          sessionId: capturedSessionId,
+          provider: 'grok',
+        }));
 
         ws.send(createNormalizedMessage({
           kind: 'complete',
