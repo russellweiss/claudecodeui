@@ -57,6 +57,7 @@ async function spawnGrok(command, options = {}, ws) {
     let terminalNotificationSent = false;
     let grokProcess = null;
     let sawStreamEnd = false;
+    let lastThoughtStatusAt = 0;
 
     const notifyTerminalState = ({ code = null, error = null } = {}) => {
       if (terminalNotificationSent) {
@@ -157,6 +158,20 @@ async function spawnGrok(command, options = {}, ws) {
       const eventSessionId = readGrokSessionId(response);
       if (eventSessionId) {
         registerActualSession(eventSessionId);
+      }
+
+      if (response.type === 'thought') {
+        const now = Date.now();
+        if (now - lastThoughtStatusAt > 5_000) {
+          lastThoughtStatusAt = now;
+          ws.send(createNormalizedMessage({
+            kind: 'status',
+            text: 'Thinking',
+            sessionId: capturedSessionId || sessionId || null,
+            provider: 'grok',
+          }));
+        }
+        return;
       }
 
       try {

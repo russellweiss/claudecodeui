@@ -46,11 +46,15 @@ const runGrokExport = (sessionId: string): Promise<string> => new Promise((resol
   });
 });
 
+const readRawString = (value: unknown): string | undefined => (
+  typeof value === 'string' ? value : undefined
+);
+
 const readText = (raw: AnyRecord): string =>
-  readOptionalString(raw.data)
-  ?? readOptionalString(raw.text)
-  ?? readOptionalString(raw.delta)
-  ?? readOptionalString(raw.message)
+  readRawString(raw.data)
+  ?? readRawString(raw.text)
+  ?? readRawString(raw.delta)
+  ?? readRawString(raw.message)
   ?? '';
 
 const parseExportMarkdown = (sessionId: string, markdown: string): NormalizedMessage[] => {
