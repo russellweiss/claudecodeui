@@ -256,9 +256,16 @@ export function useChatSessionState({
 
   const chatMessages = useMemo(() => {
     const all = normalizedToChatMessages(storeMessages);
-    // Show pending user message when no session data exists yet (new session, pre-backend-response)
-    if (pendingUserMessage && all.length === 0) {
-      return [pendingUserMessage];
+    // Show the optimistic user prompt even if the provider starts streaming
+    // before React has flushed the new session id into the store.
+    if (pendingUserMessage) {
+      const pendingContent = pendingUserMessage.content || '';
+      const alreadyRendered = all.some((message) =>
+        message.type === 'user' && (message.content || '') === pendingContent,
+      );
+      if (!alreadyRendered) {
+        return [pendingUserMessage, ...all];
+      }
     }
     if (viewHiddenCount > 0 && viewHiddenCount < all.length) return all.slice(0, -viewHiddenCount);
     return all;

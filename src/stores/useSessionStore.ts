@@ -240,6 +240,10 @@ function mergeMessagesById(
   return deduped;
 }
 
+function sortMessagesByTimestamp(messages: NormalizedMessage[]): NormalizedMessage[] {
+  return [...messages].sort(compareMessagesByTimestamp);
+}
+
 /**
  * Recompute slot.merged only when the input arrays have actually changed
  * (by reference). Returns true if merged was recomputed.
@@ -431,7 +435,7 @@ export function useSessionStore() {
       msg.sessionId === resolvedSessionId
         ? msg
         : { ...msg, sessionId: resolvedSessionId };
-    let updated = [...slot.realtimeMessages, normalizedMessage];
+    let updated = sortMessagesByTimestamp([...slot.realtimeMessages, normalizedMessage]);
     if (updated.length > MAX_REALTIME_MESSAGES) {
       updated = updated.slice(-MAX_REALTIME_MESSAGES);
     }
@@ -452,7 +456,7 @@ export function useSessionStore() {
         ? msg
         : { ...msg, sessionId: resolvedSessionId },
     );
-    let updated = [...slot.realtimeMessages, ...normalizedMessages];
+    let updated = sortMessagesByTimestamp([...slot.realtimeMessages, ...normalizedMessages]);
     if (updated.length > MAX_REALTIME_MESSAGES) {
       updated = updated.slice(-MAX_REALTIME_MESSAGES);
     }

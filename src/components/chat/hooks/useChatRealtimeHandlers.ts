@@ -195,10 +195,6 @@ export function useChatRealtimeHandlers({
           }
         }, 100);
       }
-      // Also route to store for non-active sessions
-      if (sid && sid !== activeViewSessionId) {
-        sessionStore.appendRealtime(sid, msg as NormalizedMessage);
-      }
       return;
     }
 
