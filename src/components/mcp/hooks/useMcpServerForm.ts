@@ -37,8 +37,8 @@ const cloneDefaultForm = (
   supportedTransports = MCP_SUPPORTED_TRANSPORTS[provider],
 ): McpFormState => ({
   ...DEFAULT_MCP_FORM,
-  scope: supportedScopes[0],
-  transport: supportedTransports[0],
+  scope: supportedScopes[0] ?? DEFAULT_MCP_FORM.scope,
+  transport: supportedTransports[0] ?? DEFAULT_MCP_FORM.transport,
   args: [],
   env: {},
   headers: {},
@@ -77,11 +77,11 @@ const createMultilineTextFromForm = (formData: McpFormState): MultilineFieldText
 });
 
 const normalizeScope = (supportedScopes: McpScope[], value: McpScope): McpScope => (
-  supportedScopes.includes(value) ? value : supportedScopes[0]
+  supportedScopes.includes(value) ? value : supportedScopes[0] ?? DEFAULT_MCP_FORM.scope
 );
 
 const normalizeTransport = (supportedTransports: McpTransport[], value: McpTransport): McpTransport => (
-  supportedTransports.includes(value) ? value : supportedTransports[0]
+  supportedTransports.includes(value) ? value : supportedTransports[0] ?? DEFAULT_MCP_FORM.transport
 );
 
 export function useMcpServerForm({

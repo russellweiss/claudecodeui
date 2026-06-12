@@ -9,6 +9,8 @@ import {
   MCP_GLOBAL_SUPPORTED_TRANSPORTS,
   MCP_PROVIDER_BUTTON_CLASSES,
   MCP_PROVIDER_NAMES,
+  MCP_SUPPORTED_SCOPES,
+  MCP_SUPPORTED_TRANSPORTS,
 } from '../constants';
 import { useMcpServers } from '../hooks/useMcpServers';
 import { maskSecret } from '../utils/mcpFormatting';
@@ -122,7 +124,10 @@ export default function McpServers({ selectedProvider, currentProjects }: McpSer
   });
   const globalButtonLabel = 'Add Global MCP Server';
   const providerButtonLabel = `Add ${providerName} MCP Server`;
-  const globalAddDescription = 'Add Global MCP Server writes one common stdio or HTTP server to Claude, Cursor, Codex, and Gemini.';
+  const supportsProviderMcp =
+    MCP_SUPPORTED_SCOPES[selectedProvider].length > 0
+    && MCP_SUPPORTED_TRANSPORTS[selectedProvider].length > 0;
+  const globalAddDescription = 'Add Global MCP Server writes one common stdio or HTTP server to Claude, Cursor, Codex, Gemini, and OpenCode.';
   const providerAddDescription = `${providerButtonLabel} only changes ${providerName}.`;
   const globalModalDescription = 'Adds this MCP server to every provider: Claude, Cursor, Codex, and Gemini. '
     + 'Only stdio and HTTP transports are supported because the same config must work across all providers.';
@@ -146,15 +151,17 @@ export default function McpServers({ selectedProvider, currentProjects }: McpSer
             <Plus className="mr-2 h-4 w-4" />
             {globalButtonLabel}
           </Button>
-          <Button
-            onClick={() => openForm()}
-            variant="outline"
-            size="sm"
-            title={providerAddDescription}
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            {providerButtonLabel}
-          </Button>
+          {supportsProviderMcp && (
+            <Button
+              onClick={() => openForm()}
+              variant="outline"
+              size="sm"
+              title={providerAddDescription}
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              {providerButtonLabel}
+            </Button>
+          )}
         </div>
         <div className="min-h-4">
           {saveStatus === 'success' && (

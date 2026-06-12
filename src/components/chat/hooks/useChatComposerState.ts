@@ -41,6 +41,7 @@ interface UseChatComposerStateArgs {
   codexModel: string;
   geminiModel: string;
   opencodeModel: string;
+  grokModel: string;
   isLoading: boolean;
   canAbortSession: boolean;
   tokenBudget: Record<string, unknown> | null;
@@ -172,6 +173,7 @@ export function useChatComposerState({
   codexModel,
   geminiModel,
   opencodeModel,
+  grokModel,
   isLoading,
   canAbortSession,
   tokenBudget,
@@ -337,6 +339,8 @@ export function useChatComposerState({
                 ? geminiModel
                 : provider === 'opencode'
                   ? opencodeModel
+                  : provider === 'grok'
+                    ? grokModel
                   : claudeModel,
           tokenUsage: tokenBudget,
         };
@@ -392,6 +396,7 @@ export function useChatComposerState({
       cursorModel,
       geminiModel,
       opencodeModel,
+      grokModel,
       handleBuiltInCommand,
       handleCustomCommand,
       input,
@@ -745,6 +750,22 @@ export function useChatComposerState({
             sessionSummary,
           },
         });
+      } else if (provider === 'grok') {
+        sendMessage({
+          type: 'grok-command',
+          command: messageContent,
+          sessionId: effectiveSessionId,
+          options: {
+            cwd: resolvedProjectPath,
+            projectPath: resolvedProjectPath,
+            sessionId: effectiveSessionId,
+            resume: Boolean(effectiveSessionId),
+            model: grokModel,
+            sessionSummary,
+            permissionMode,
+            toolsSettings,
+          },
+        });
       } else {
         sendMessage({
           type: 'claude-command',
@@ -787,6 +808,7 @@ export function useChatComposerState({
       executeCommand,
       geminiModel,
       opencodeModel,
+      grokModel,
       isLoading,
       onSessionActive,
       onSessionProcessing,

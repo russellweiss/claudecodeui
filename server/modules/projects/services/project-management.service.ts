@@ -34,6 +34,7 @@ type ProjectApiView = {
   codexSessions: [];
   geminiSessions: [];
   opencodeSessions: [];
+  grokSessions: [];
   sessionMeta: {
     hasMore: false;
     total: 0;
@@ -86,6 +87,7 @@ function mapProjectRowToApiView(projectRow: ProjectRepositoryRow): ProjectApiVie
     codexSessions: [],
     geminiSessions: [],
     opencodeSessions: [],
+    grokSessions: [],
     sessionMeta: {
       hasMore: false,
       total: 0,

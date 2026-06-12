@@ -74,6 +74,8 @@ function ChatInterface({
     setGeminiModel,
     opencodeModel,
     setOpenCodeModel,
+    grokModel,
+    setGrokModel,
     permissionMode,
     pendingPermissionRequests,
     setPendingPermissionRequests,
@@ -191,6 +193,7 @@ function ChatInterface({
     codexModel,
     geminiModel,
     opencodeModel,
+    grokModel,
     isLoading,
     canAbortSession,
     tokenBudget,
@@ -290,6 +293,8 @@ function ChatInterface({
             ? t('messageTypes.gemini')
             : provider === 'opencode'
               ? t('messageTypes.opencode', { defaultValue: 'OpenCode' })
+              : provider === 'grok'
+                ? t('messageTypes.grok', { defaultValue: 'Grok' })
             : t('messageTypes.claude');
 
     return (
@@ -330,6 +335,8 @@ function ChatInterface({
           setGeminiModel={setGeminiModel}
           opencodeModel={opencodeModel}
           setOpenCodeModel={setOpenCodeModel}
+          grokModel={grokModel}
+          setGrokModel={setGrokModel}
           providerModelCatalog={providerModelCatalog}
           providerModelsLoading={providerModelsLoading}
           tasksEnabled={tasksEnabled}
@@ -421,6 +428,8 @@ function ChatInterface({
                     ? t('messageTypes.gemini')
                     : provider === 'opencode'
                       ? t('messageTypes.opencode', { defaultValue: 'OpenCode' })
+                      : provider === 'grok'
+                        ? t('messageTypes.grok', { defaultValue: 'Grok' })
                     : t('messageTypes.claude'),
           })}
           isTextareaExpanded={isTextareaExpanded}

@@ -182,6 +182,8 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, a
                             ? t('messageTypes.gemini')
                             : provider === 'opencode'
                               ? t('messageTypes.opencode', { defaultValue: 'OpenCode' })
+                              : provider === 'grok'
+                                ? t('messageTypes.grok', { defaultValue: 'Grok' })
                               : t('messageTypes.claude'))}
               </div>
             </div>
@@ -426,4 +428,3 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, a
 });
 
 export default MessageComponent;
-

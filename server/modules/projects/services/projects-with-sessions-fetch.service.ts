@@ -14,7 +14,7 @@ type SessionSummary = {
   lastActivity: string;
 };
 
-type SessionsByProvider = Record<'claude' | 'cursor' | 'codex' | 'gemini' | 'opencode', SessionSummary[]>;
+type SessionsByProvider = Record<'claude' | 'cursor' | 'codex' | 'gemini' | 'opencode' | 'grok', SessionSummary[]>;
 
 type SessionRepositoryRow = {
   provider: string;
@@ -35,6 +35,7 @@ export type ProjectListItem = {
   codexSessions: SessionSummary[];
   geminiSessions: SessionSummary[];
   opencodeSessions: SessionSummary[];
+  grokSessions: SessionSummary[];
   sessionMeta: {
     hasMore: boolean;
     total: number;
@@ -76,6 +77,7 @@ export type ProjectSessionsPageApiView = {
   codexSessions: SessionSummary[];
   geminiSessions: SessionSummary[];
   opencodeSessions: SessionSummary[];
+  grokSessions: SessionSummary[];
   sessionMeta: {
     hasMore: boolean;
     total: number;
@@ -142,6 +144,7 @@ function bucketSessionRowsByProvider(rows: SessionRepositoryRow[]): SessionsByPr
     codex: [],
     gemini: [],
     opencode: [],
+    grok: [],
   };
 
   for (const row of rows) {
@@ -257,6 +260,7 @@ export async function getProjectsWithSessions(
       codexSessions: sessionsPage.sessionsByProvider.codex,
       geminiSessions: sessionsPage.sessionsByProvider.gemini,
       opencodeSessions: sessionsPage.sessionsByProvider.opencode,
+      grokSessions: sessionsPage.sessionsByProvider.grok,
       sessionMeta: {
         hasMore: sessionsPage.hasMore,
         total: sessionsPage.total,
@@ -314,6 +318,7 @@ export async function getArchivedProjectsWithSessions(
       codexSessions: sessionsPage.sessionsByProvider.codex,
       geminiSessions: sessionsPage.sessionsByProvider.gemini,
       opencodeSessions: sessionsPage.sessionsByProvider.opencode,
+      grokSessions: sessionsPage.sessionsByProvider.grok,
       sessionMeta: {
         hasMore: sessionsPage.hasMore,
         total: sessionsPage.total,
@@ -347,6 +352,7 @@ export async function getProjectSessionsPage(
     codexSessions: sessionsPage.sessionsByProvider.codex,
     geminiSessions: sessionsPage.sessionsByProvider.gemini,
     opencodeSessions: sessionsPage.sessionsByProvider.opencode,
+    grokSessions: sessionsPage.sessionsByProvider.grok,
     sessionMeta: {
       hasMore: sessionsPage.hasMore,
       total: sessionsPage.total,

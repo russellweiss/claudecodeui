@@ -52,6 +52,12 @@ import {
     isOpenCodeSessionActive,
     getActiveOpenCodeSessions,
 } from './opencode-cli.js';
+import {
+    spawnGrok,
+    abortGrokSession,
+    isGrokSessionActive,
+    getActiveGrokSessions,
+} from './grok-cli.js';
 import sessionManager from './sessionManager.js';
 import {
     stripAnsiSequences,
@@ -110,17 +116,20 @@ const wss = createWebSocketServer(server, {
         queryCodex,
         spawnGemini,
         spawnOpenCode,
+        spawnGrok,
         abortClaudeSDKSession,
         abortCursorSession,
         abortCodexSession,
         abortGeminiSession,
         abortOpenCodeSession,
+        abortGrokSession,
         resolveToolApproval,
         isClaudeSDKSessionActive,
         isCursorSessionActive,
         isCodexSessionActive,
         isGeminiSessionActive,
         isOpenCodeSessionActive,
+        isGrokSessionActive,
         reconnectSessionWriter,
         getPendingApprovalsForSession,
         getActiveClaudeSDKSessions,
@@ -128,6 +137,7 @@ const wss = createWebSocketServer(server, {
         getActiveCodexSessions,
         getActiveGeminiSessions,
         getActiveOpenCodeSessions,
+        getActiveGrokSessions,
     },
     shell: {
         getSessionById: (sessionId) => sessionManager.getSession(sessionId),

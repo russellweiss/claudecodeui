@@ -15,6 +15,7 @@ const FALLBACK_DEFAULT_MODEL: Record<LLMProvider, string> = {
   codex: 'gpt-5.5',
   gemini: 'gemini-3.1-pro-preview',
   opencode: 'anthropic/claude-sonnet-4-5',
+  grok: 'grok-build',
 };
 
 const getPermissionModesForProvider = (provider: LLMProvider): PermissionMode[] => {
@@ -75,6 +76,9 @@ export function useChatProviderState({ selectedSession, selectedProject }: UseCh
   const [opencodeModel, setOpenCodeModel] = useState<string>(() => {
     return localStorage.getItem('opencode-model') || FALLBACK_DEFAULT_MODEL.opencode;
   });
+  const [grokModel, setGrokModel] = useState<string>(() => {
+    return localStorage.getItem('grok-model') || FALLBACK_DEFAULT_MODEL.grok;
+  });
 
   const [providerModelCatalog, setProviderModelCatalog] = useState<
     Partial<Record<LLMProvider, ProviderModelsDefinition>>
@@ -113,12 +117,18 @@ export function useChatProviderState({ selectedSession, selectedProject }: UseCh
       return;
     }
 
+    if (targetProvider === 'grok') {
+      setGrokModel(model);
+      localStorage.setItem('grok-model', model);
+      return;
+    }
+
     setOpenCodeModel(model);
     localStorage.setItem('opencode-model', model);
   }, []);
 
   const loadProviderModels = useCallback(async (options: { bypassCache?: boolean } = {}) => {
-    const providers: LLMProvider[] = ['claude', 'cursor', 'codex', 'gemini', 'opencode'];
+    const providers: LLMProvider[] = ['claude', 'cursor', 'codex', 'gemini', 'opencode', 'grok'];
     const requestId = providerModelsRequestIdRef.current + 1;
     providerModelsRequestIdRef.current = requestId;
     const isHardRefresh = options.bypassCache === true;
@@ -262,6 +272,19 @@ export function useChatProviderState({ selectedSession, selectedProject }: UseCh
   }, [providerModelCatalog.opencode, opencodeModel]);
 
   useEffect(() => {
+    const grok = providerModelCatalog.grok;
+    if (grok) {
+      const next = pickStoredOrCurrent('grok-model', grokModel, grok);
+      if (next !== grokModel) {
+        setGrokModel(next);
+      }
+      if (localStorage.getItem('grok-model') !== next) {
+        localStorage.setItem('grok-model', next);
+      }
+    }
+  }, [providerModelCatalog.grok, grokModel]);
+
+  useEffect(() => {
     if (!selectedSession?.id) {
       return;
     }
@@ -377,6 +400,8 @@ export function useChatProviderState({ selectedSession, selectedProject }: UseCh
     setGeminiModel,
     opencodeModel,
     setOpenCodeModel,
+    grokModel,
+    setGrokModel,
     permissionMode,
     setPermissionMode,
     pendingPermissionRequests,
