@@ -181,7 +181,9 @@ app.get('/health', (req, res) => {
     res.json({
         status: 'ok',
         timestamp: new Date().toISOString(),
-        installMode
+        installMode,
+        managedInstance: process.env.CLOUDCLI_MANAGED_INSTANCE !== 'false',
+        updatesEnabled: process.env.CLOUDCLI_ENABLE_IN_APP_UPDATE === 'true'
     });
 });
 

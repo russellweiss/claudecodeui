@@ -23,6 +23,8 @@ const compareVersions = (v1: string, v2: string) => {
 
 export type InstallMode = 'git' | 'npm';
 
+const MANAGED_WAKE_BUILD = true;
+
 export const useVersionCheck = (owner: string, repo: string) => {
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [latestVersion, setLatestVersion] = useState<string | null>(null);
@@ -46,6 +48,13 @@ export const useVersionCheck = (owner: string, repo: string) => {
 
   useEffect(() => {
     const checkVersion = async () => {
+      if (MANAGED_WAKE_BUILD) {
+        setUpdateAvailable(false);
+        setLatestVersion(null);
+        setReleaseInfo(null);
+        return;
+      }
+
       try {
         const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/latest`);
         const data = await response.json();
@@ -85,4 +94,4 @@ export const useVersionCheck = (owner: string, repo: string) => {
   }, [owner, repo]);
 
   return { updateAvailable, latestVersion, currentVersion: version, releaseInfo, installMode };
-}; 
+};
