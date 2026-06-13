@@ -72,6 +72,15 @@ const agentConfig: Record<AgentProvider, AgentVisualConfig> = {
     subtextClass: 'text-emerald-700 dark:text-emerald-300',
     buttonClass: 'bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900',
   },
+  agy: {
+    name: 'Agy',
+    description: 'Antigravity CLI coding assistant',
+    bgClass: 'bg-cyan-50 dark:bg-cyan-900/20',
+    borderClass: 'border-cyan-200 dark:border-cyan-800',
+    textClass: 'text-cyan-900 dark:text-cyan-100',
+    subtextClass: 'text-cyan-700 dark:text-cyan-300',
+    buttonClass: 'bg-cyan-700 hover:bg-cyan-800 active:bg-cyan-900',
+  },
 };
 
 export default function AccountContent({ agent, authStatus, onLogin }: AccountContentProps) {

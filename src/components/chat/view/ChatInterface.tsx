@@ -76,6 +76,8 @@ function ChatInterface({
     setOpenCodeModel,
     grokModel,
     setGrokModel,
+    agyModel,
+    setAgyModel,
     permissionMode,
     pendingPermissionRequests,
     setPendingPermissionRequests,
@@ -194,6 +196,7 @@ function ChatInterface({
     geminiModel,
     opencodeModel,
     grokModel,
+    agyModel,
     isLoading,
     canAbortSession,
     tokenBudget,
@@ -295,6 +298,8 @@ function ChatInterface({
               ? t('messageTypes.opencode', { defaultValue: 'OpenCode' })
               : provider === 'grok'
                 ? t('messageTypes.grok', { defaultValue: 'Grok' })
+                : provider === 'agy'
+                  ? t('messageTypes.agy', { defaultValue: 'Agy' })
             : t('messageTypes.claude');
 
     return (
@@ -337,6 +342,8 @@ function ChatInterface({
           setOpenCodeModel={setOpenCodeModel}
           grokModel={grokModel}
           setGrokModel={setGrokModel}
+          agyModel={agyModel}
+          setAgyModel={setAgyModel}
           providerModelCatalog={providerModelCatalog}
           providerModelsLoading={providerModelsLoading}
           tasksEnabled={tasksEnabled}
@@ -430,6 +437,8 @@ function ChatInterface({
                       ? t('messageTypes.opencode', { defaultValue: 'OpenCode' })
                       : provider === 'grok'
                         ? t('messageTypes.grok', { defaultValue: 'Grok' })
+                        : provider === 'agy'
+                          ? t('messageTypes.agy', { defaultValue: 'Agy' })
                     : t('messageTypes.claude'),
           })}
           isTextareaExpanded={isTextareaExpanded}

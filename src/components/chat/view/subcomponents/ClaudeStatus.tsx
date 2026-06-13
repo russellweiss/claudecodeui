@@ -31,6 +31,7 @@ const PROVIDER_LABEL_KEYS: Record<string, string> = {
   gemini: 'messageTypes.gemini',
   opencode: 'messageTypes.opencode',
   grok: 'messageTypes.grok',
+  agy: 'messageTypes.agy',
 };
 
 function formatElapsedTime(totalSeconds: number) {

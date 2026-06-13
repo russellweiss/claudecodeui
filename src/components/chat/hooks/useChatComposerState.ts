@@ -42,6 +42,7 @@ interface UseChatComposerStateArgs {
   geminiModel: string;
   opencodeModel: string;
   grokModel: string;
+  agyModel: string;
   isLoading: boolean;
   canAbortSession: boolean;
   tokenBudget: Record<string, unknown> | null;
@@ -174,6 +175,7 @@ export function useChatComposerState({
   geminiModel,
   opencodeModel,
   grokModel,
+  agyModel,
   isLoading,
   canAbortSession,
   tokenBudget,
@@ -341,6 +343,8 @@ export function useChatComposerState({
                   ? opencodeModel
                   : provider === 'grok'
                     ? grokModel
+                    : provider === 'agy'
+                      ? agyModel
                   : claudeModel,
           tokenUsage: tokenBudget,
         };
@@ -397,6 +401,7 @@ export function useChatComposerState({
       geminiModel,
       opencodeModel,
       grokModel,
+      agyModel,
       handleBuiltInCommand,
       handleCustomCommand,
       input,
@@ -657,6 +662,8 @@ export function useChatComposerState({
                   ? 'gemini-settings'
                   : provider === 'opencode'
                     ? 'opencode-settings'
+                    : provider === 'agy'
+                      ? 'agy-settings'
                   : 'claude-settings';
           const savedSettings = safeLocalStorage.getItem(settingsKey);
           if (savedSettings) {
@@ -766,6 +773,22 @@ export function useChatComposerState({
             toolsSettings,
           },
         });
+      } else if (provider === 'agy') {
+        sendMessage({
+          type: 'agy-command',
+          command: messageContent,
+          sessionId: effectiveSessionId,
+          options: {
+            cwd: resolvedProjectPath,
+            projectPath: resolvedProjectPath,
+            sessionId: effectiveSessionId,
+            resume: Boolean(effectiveSessionId),
+            model: agyModel,
+            sessionSummary,
+            permissionMode,
+            toolsSettings,
+          },
+        });
       } else {
         sendMessage({
           type: 'claude-command',
@@ -809,6 +832,7 @@ export function useChatComposerState({
       geminiModel,
       opencodeModel,
       grokModel,
+      agyModel,
       isLoading,
       onSessionActive,
       onSessionProcessing,

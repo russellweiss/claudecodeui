@@ -1,4 +1,4 @@
-export type LLMProvider = 'claude' | 'cursor' | 'codex' | 'gemini' | 'opencode' | 'grok';
+export type LLMProvider = 'claude' | 'cursor' | 'codex' | 'gemini' | 'opencode' | 'grok' | 'agy';
 
 export type ProviderModelOption = {
   value: string;
@@ -65,6 +65,7 @@ export interface Project {
   geminiSessions?: ProjectSession[];
   opencodeSessions?: ProjectSession[];
   grokSessions?: ProjectSession[];
+  agySessions?: ProjectSession[];
   sessionMeta?: ProjectSessionMeta;
   taskmaster?: ProjectTaskmasterInfo;
   [key: string]: unknown;

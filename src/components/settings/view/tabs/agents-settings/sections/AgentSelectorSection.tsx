@@ -10,6 +10,7 @@ const AGENT_NAMES: Record<AgentProvider, string> = {
   gemini: 'Gemini',
   opencode: 'OpenCode',
   grok: 'Grok',
+  agy: 'Agy',
 };
 
 export default function AgentSelectorSection({
@@ -27,7 +28,8 @@ export default function AgentSelectorSection({
             agent === 'cursor' ? 'bg-purple-500' :
             agent === 'gemini' ? 'bg-indigo-500' :
             agent === 'opencode' ? 'bg-zinc-500' :
-            agent === 'grok' ? 'bg-emerald-500' : 'bg-foreground/60';
+            agent === 'grok' ? 'bg-emerald-500' :
+            agent === 'agy' ? 'bg-cyan-500' : 'bg-foreground/60';
 
           return (
             <Pill

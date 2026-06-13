@@ -64,6 +64,7 @@ export type SessionViewModel = {
   isGeminiSession: boolean;
   isOpenCodeSession: boolean;
   isGrokSession: boolean;
+  isAgySession: boolean;
   isActive: boolean;
   sessionName: string;
   sessionTime: string;

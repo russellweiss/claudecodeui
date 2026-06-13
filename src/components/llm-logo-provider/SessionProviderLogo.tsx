@@ -1,4 +1,5 @@
 import type { LLMProvider } from '../../types/app';
+import AgyLogo from './AgyLogo';
 import ClaudeLogo from './ClaudeLogo';
 import CodexLogo from './CodexLogo';
 import CursorLogo from './CursorLogo';
@@ -33,6 +34,10 @@ export default function SessionProviderLogo({
 
   if (provider === 'grok') {
     return <GrokLogo className={className} />;
+  }
+
+  if (provider === 'agy') {
+    return <AgyLogo className={className} />;
   }
 
   return <ClaudeLogo className={className} />;

@@ -14,6 +14,7 @@ const PROVIDER_LABELS = {
   codex: 'Codex',
   gemini: 'Gemini',
   grok: 'Grok',
+  agy: 'Agy',
   system: 'System'
 };
 

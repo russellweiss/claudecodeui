@@ -30,6 +30,7 @@ const PROVIDER_META: { id: LLMProvider; name: string }[] = [
   { id: "cursor", name: "Cursor" },
   { id: "opencode", name: "OpenCode" },
   { id: "grok", name: "Grok" },
+  { id: "agy", name: "Antigravity" },
 ];
 
 const MOD_KEY =
@@ -53,6 +54,8 @@ type ProviderSelectionEmptyStateProps = {
   setOpenCodeModel: (model: string) => void;
   grokModel: string;
   setGrokModel: (model: string) => void;
+  agyModel: string;
+  setAgyModel: (model: string) => void;
   providerModelCatalog: Partial<Record<LLMProvider, ProviderModelsDefinition>>;
   providerModelsLoading: boolean;
   tasksEnabled: boolean;
@@ -83,12 +86,14 @@ function getCurrentModel(
   g: string,
   o: string,
   gr: string,
+  ag: string,
 ) {
   if (p === "claude") return c;
   if (p === "codex") return co;
   if (p === "gemini") return g;
   if (p === "opencode") return o;
   if (p === "grok") return gr;
+  if (p === "agy") return ag;
   return cu;
 }
 
@@ -98,6 +103,7 @@ function getProviderDisplayName(p: LLMProvider) {
   if (p === "codex") return "Codex";
   if (p === "opencode") return "OpenCode";
   if (p === "grok") return "Grok";
+  if (p === "agy") return "Agy";
   return "Gemini";
 }
 
@@ -119,6 +125,8 @@ export default function ProviderSelectionEmptyState({
   setOpenCodeModel,
   grokModel,
   setGrokModel,
+  agyModel,
+  setAgyModel,
   providerModelCatalog,
   providerModelsLoading,
   tasksEnabled,
@@ -149,6 +157,7 @@ export default function ProviderSelectionEmptyState({
     geminiModel,
     opencodeModel,
     grokModel,
+    agyModel,
   );
 
   const currentModelLabel = useMemo(() => {
@@ -176,12 +185,15 @@ export default function ProviderSelectionEmptyState({
       } else if (providerId === "grok") {
         setGrokModel(modelValue);
         localStorage.setItem("grok-model", modelValue);
+      } else if (providerId === "agy") {
+        setAgyModel(modelValue);
+        localStorage.setItem("agy-model", modelValue);
       } else {
         setCursorModel(modelValue);
         localStorage.setItem("cursor-model", modelValue);
       }
     },
-    [setClaudeModel, setCursorModel, setCodexModel, setGeminiModel, setOpenCodeModel, setGrokModel],
+    [setClaudeModel, setCursorModel, setCodexModel, setGeminiModel, setOpenCodeModel, setGrokModel, setAgyModel],
   );
 
   const handleModelSelect = useCallback(
@@ -334,6 +346,10 @@ export default function ProviderSelectionEmptyState({
                 grok: t("providerSelection.readyPrompt.grok", {
                   model: grokModel,
                   defaultValue: "Ready to use Grok with {{model}}. Start typing your message below.",
+                }),
+                agy: t("providerSelection.readyPrompt.agy", {
+                  model: agyModel,
+                  defaultValue: "Ready to use Agy with {{model}}. Start typing your message below.",
                 }),
               }[provider]
             }

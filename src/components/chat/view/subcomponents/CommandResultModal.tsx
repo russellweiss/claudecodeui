@@ -79,6 +79,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   gemini: 'Gemini',
   opencode: 'OpenCode',
   grok: 'Grok',
+  agy: 'Agy',
 };
 
 const FALLBACK_COMMANDS: CommandEntry[] = [

@@ -66,7 +66,7 @@ export const providerMcpService = {
     const results: Array<{ provider: LLMProvider; created: boolean; error?: string }> = [];
     const providers = providerRegistry.listProviders();
     for (const provider of providers) {
-      if (provider.id === 'grok') {
+      if (provider.id === 'grok' || provider.id === 'agy') {
         continue;
       }
 

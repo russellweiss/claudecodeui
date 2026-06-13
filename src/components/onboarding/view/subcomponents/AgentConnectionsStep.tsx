@@ -51,6 +51,13 @@ const providerCards = [
     iconContainerClassName: 'bg-emerald-100 dark:bg-emerald-900/30',
     loginButtonClassName: 'bg-emerald-700 hover:bg-emerald-800',
   },
+  {
+    provider: 'agy' as const,
+    title: 'Agy',
+    connectedClassName: 'bg-cyan-50 dark:bg-cyan-900/20 border-cyan-200 dark:border-cyan-800',
+    iconContainerClassName: 'bg-cyan-100 dark:bg-cyan-900/30',
+    loginButtonClassName: 'bg-cyan-700 hover:bg-cyan-800',
+  },
 ];
 
 export default function AgentConnectionsStep({

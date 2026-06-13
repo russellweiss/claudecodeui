@@ -16,6 +16,7 @@ const FALLBACK_DEFAULT_MODEL: Record<LLMProvider, string> = {
   gemini: 'gemini-3.1-pro-preview',
   opencode: 'anthropic/claude-sonnet-4-5',
   grok: 'grok-build',
+  agy: 'Gemini 3.5 Flash (High)',
 };
 
 const getPermissionModesForProvider = (provider: LLMProvider): PermissionMode[] => {
@@ -79,6 +80,9 @@ export function useChatProviderState({ selectedSession, selectedProject }: UseCh
   const [grokModel, setGrokModel] = useState<string>(() => {
     return localStorage.getItem('grok-model') || FALLBACK_DEFAULT_MODEL.grok;
   });
+  const [agyModel, setAgyModel] = useState<string>(() => {
+    return localStorage.getItem('agy-model') || FALLBACK_DEFAULT_MODEL.agy;
+  });
 
   const [providerModelCatalog, setProviderModelCatalog] = useState<
     Partial<Record<LLMProvider, ProviderModelsDefinition>>
@@ -123,12 +127,18 @@ export function useChatProviderState({ selectedSession, selectedProject }: UseCh
       return;
     }
 
+    if (targetProvider === 'agy') {
+      setAgyModel(model);
+      localStorage.setItem('agy-model', model);
+      return;
+    }
+
     setOpenCodeModel(model);
     localStorage.setItem('opencode-model', model);
   }, []);
 
   const loadProviderModels = useCallback(async (options: { bypassCache?: boolean } = {}) => {
-    const providers: LLMProvider[] = ['claude', 'cursor', 'codex', 'gemini', 'opencode', 'grok'];
+    const providers: LLMProvider[] = ['claude', 'cursor', 'codex', 'gemini', 'opencode', 'grok', 'agy'];
     const requestId = providerModelsRequestIdRef.current + 1;
     providerModelsRequestIdRef.current = requestId;
     const isHardRefresh = options.bypassCache === true;
@@ -285,6 +295,19 @@ export function useChatProviderState({ selectedSession, selectedProject }: UseCh
   }, [providerModelCatalog.grok, grokModel]);
 
   useEffect(() => {
+    const agy = providerModelCatalog.agy;
+    if (agy) {
+      const next = pickStoredOrCurrent('agy-model', agyModel, agy);
+      if (next !== agyModel) {
+        setAgyModel(next);
+      }
+      if (localStorage.getItem('agy-model') !== next) {
+        localStorage.setItem('agy-model', next);
+      }
+    }
+  }, [providerModelCatalog.agy, agyModel]);
+
+  useEffect(() => {
     if (!selectedSession?.id) {
       return;
     }
@@ -402,6 +425,8 @@ export function useChatProviderState({ selectedSession, selectedProject }: UseCh
     setOpenCodeModel,
     grokModel,
     setGrokModel,
+    agyModel,
+    setAgyModel,
     permissionMode,
     setPermissionMode,
     pendingPermissionRequests,

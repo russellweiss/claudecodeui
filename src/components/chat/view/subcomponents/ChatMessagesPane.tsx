@@ -37,6 +37,8 @@ interface ChatMessagesPaneProps {
   setOpenCodeModel: (model: string) => void;
   grokModel: string;
   setGrokModel: (model: string) => void;
+  agyModel: string;
+  setAgyModel: (model: string) => void;
   providerModelCatalog: Partial<Record<LLMProvider, ProviderModelsDefinition>>;
   providerModelsLoading: boolean;
   tasksEnabled: boolean;
@@ -88,6 +90,8 @@ export default function ChatMessagesPane({
   setOpenCodeModel,
   grokModel,
   setGrokModel,
+  agyModel,
+  setAgyModel,
   providerModelCatalog,
   providerModelsLoading,
   tasksEnabled,
@@ -177,6 +181,8 @@ export default function ChatMessagesPane({
           setOpenCodeModel={setOpenCodeModel}
           grokModel={grokModel}
           setGrokModel={setGrokModel}
+          agyModel={agyModel}
+          setAgyModel={setAgyModel}
           providerModelCatalog={providerModelCatalog}
           providerModelsLoading={providerModelsLoading}
           tasksEnabled={tasksEnabled}

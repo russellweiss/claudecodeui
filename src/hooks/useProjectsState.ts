@@ -63,7 +63,8 @@ const projectsHaveChanges = (
       serialize(nextProject.codexSessions) !== serialize(prevProject.codexSessions) ||
       serialize(nextProject.geminiSessions) !== serialize(prevProject.geminiSessions) ||
       serialize(nextProject.opencodeSessions) !== serialize(prevProject.opencodeSessions) ||
-      serialize(nextProject.grokSessions) !== serialize(prevProject.grokSessions)
+      serialize(nextProject.grokSessions) !== serialize(prevProject.grokSessions) ||
+      serialize(nextProject.agySessions) !== serialize(prevProject.agySessions)
     );
   });
 };
@@ -102,6 +103,7 @@ const getProjectSessions = (project: Project): ProjectSession[] => {
     ...(project.geminiSessions ?? []),
     ...(project.opencodeSessions ?? []),
     ...(project.grokSessions ?? []),
+    ...(project.agySessions ?? []),
   ];
 };
 
@@ -151,6 +153,7 @@ const mergeExpandedSessionPages = (previousProjects: Project[], incomingProjects
       geminiSessions: mergeSessionProviderLists(incomingProject.geminiSessions ?? [], previousProject.geminiSessions ?? []),
       opencodeSessions: mergeSessionProviderLists(incomingProject.opencodeSessions ?? [], previousProject.opencodeSessions ?? []),
       grokSessions: mergeSessionProviderLists(incomingProject.grokSessions ?? [], previousProject.grokSessions ?? []),
+      agySessions: mergeSessionProviderLists(incomingProject.agySessions ?? [], previousProject.agySessions ?? []),
     };
 
     const totalSessions = Number(incomingProject.sessionMeta?.total ?? previousLoadedCount);
@@ -166,7 +169,7 @@ const mergeExpandedSessionPages = (previousProjects: Project[], incomingProjects
 
 const mergeProjectSessionPage = (
   existingProject: Project,
-  sessionsPage: Pick<Project, 'sessions' | 'cursorSessions' | 'codexSessions' | 'geminiSessions' | 'opencodeSessions' | 'grokSessions' | 'sessionMeta'>,
+  sessionsPage: Pick<Project, 'sessions' | 'cursorSessions' | 'codexSessions' | 'geminiSessions' | 'opencodeSessions' | 'grokSessions' | 'agySessions' | 'sessionMeta'>,
 ): Project => {
   const mergedProject: Project = {
     ...existingProject,
@@ -176,6 +179,7 @@ const mergeProjectSessionPage = (
     geminiSessions: mergeSessionProviderLists(existingProject.geminiSessions ?? [], sessionsPage.geminiSessions ?? []),
     opencodeSessions: mergeSessionProviderLists(existingProject.opencodeSessions ?? [], sessionsPage.opencodeSessions ?? []),
     grokSessions: mergeSessionProviderLists(existingProject.grokSessions ?? [], sessionsPage.grokSessions ?? []),
+    agySessions: mergeSessionProviderLists(existingProject.agySessions ?? [], sessionsPage.agySessions ?? []),
   };
 
   const totalSessions = Number(sessionsPage.sessionMeta?.total ?? existingProject.sessionMeta?.total ?? 0);
@@ -593,6 +597,21 @@ export function useProjectsState({
         }
         return;
       }
+
+      const agySession = project.agySessions?.find((session) => session.id === sessionId);
+      if (agySession) {
+        const shouldUpdateProject = selectedProject?.projectId !== project.projectId;
+        const shouldUpdateSession =
+          selectedSession?.id !== sessionId || selectedSession.__provider !== 'agy';
+
+        if (shouldUpdateProject) {
+          setSelectedProject(project);
+        }
+        if (shouldUpdateSession) {
+          setSelectedSession({ ...agySession, __provider: 'agy' });
+        }
+        return;
+      }
     }
 
     // Session id is in the URL but not yet present on any project payload (common
@@ -625,6 +644,8 @@ export function useProjectsState({
               ? 'opencode'
               : providerFromStorage === 'grok'
                 ? 'grok'
+                : providerFromStorage === 'agy'
+                  ? 'agy'
             : 'claude';
 
     setSelectedSession({
@@ -709,6 +730,7 @@ export function useProjectsState({
           const geminiSessions = project.geminiSessions?.filter((session) => session.id !== sessionIdToDelete) ?? [];
           const opencodeSessions = project.opencodeSessions?.filter((session) => session.id !== sessionIdToDelete) ?? [];
           const grokSessions = project.grokSessions?.filter((session) => session.id !== sessionIdToDelete) ?? [];
+          const agySessions = project.agySessions?.filter((session) => session.id !== sessionIdToDelete) ?? [];
 
           const removedFromProject = (
             sessions.length !== (project.sessions?.length ?? 0)
@@ -717,6 +739,7 @@ export function useProjectsState({
             || geminiSessions.length !== (project.geminiSessions?.length ?? 0)
             || opencodeSessions.length !== (project.opencodeSessions?.length ?? 0)
             || grokSessions.length !== (project.grokSessions?.length ?? 0)
+            || agySessions.length !== (project.agySessions?.length ?? 0)
           );
 
           if (!removedFromProject) {
@@ -731,6 +754,7 @@ export function useProjectsState({
             geminiSessions,
             opencodeSessions,
             grokSessions,
+            agySessions,
           };
 
           const totalSessions = Math.max(0, Number(project.sessionMeta?.total ?? 0) - 1);
@@ -824,7 +848,7 @@ export function useProjectsState({
       throw new Error(message);
     }
 
-    const sessionsPage = (await response.json()) as Pick<Project, 'sessions' | 'cursorSessions' | 'codexSessions' | 'geminiSessions' | 'opencodeSessions' | 'grokSessions' | 'sessionMeta'>;
+    const sessionsPage = (await response.json()) as Pick<Project, 'sessions' | 'cursorSessions' | 'codexSessions' | 'geminiSessions' | 'opencodeSessions' | 'grokSessions' | 'agySessions' | 'sessionMeta'>;
 
     let mergedProjectForSelection: Project | null = null;
     setProjects((previousProjects) =>

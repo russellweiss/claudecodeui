@@ -12,7 +12,7 @@ type AgentListItemProps = {
 
 type AgentConfig = {
   name: string;
-  color: 'blue' | 'purple' | 'gray' | 'indigo' | 'zinc' | 'emerald';
+  color: 'blue' | 'purple' | 'gray' | 'indigo' | 'zinc' | 'emerald' | 'cyan';
 };
 
 const agentConfig: Record<AgentProvider, AgentConfig> = {
@@ -40,6 +40,10 @@ const agentConfig: Record<AgentProvider, AgentConfig> = {
     name: 'Grok',
     color: 'emerald',
   },
+  agy: {
+    name: 'Agy',
+    color: 'cyan',
+  },
 };
 
 const colorClasses = {
@@ -60,6 +64,9 @@ const colorClasses = {
   },
   emerald: {
     dot: 'bg-emerald-500',
+  },
+  cyan: {
+    dot: 'bg-cyan-500',
   },
 } as const;
 

@@ -38,6 +38,10 @@ const PROVIDER_WATCH_PATHS: Array<{ provider: LLMProvider; rootPath: string }> =
     provider: 'opencode',
     rootPath: path.join(os.homedir(), '.local', 'share', 'opencode'),
   },
+  {
+    provider: 'agy',
+    rootPath: path.join(os.homedir(), '.gemini', 'antigravity-cli', 'brain'),
+  },
 ];
 
 const WATCHER_IGNORED_PATTERNS = [
@@ -77,6 +81,10 @@ function isWatcherTargetFile(provider: LLMProvider, filePath: string): boolean {
 
   if (provider === 'gemini') {
     return filePath.endsWith('.json') || filePath.endsWith('.jsonl');
+  }
+
+  if (provider === 'agy') {
+    return filePath.endsWith(path.join('.system_generated', 'logs', 'transcript.jsonl'));
   }
 
   return filePath.endsWith('.jsonl');

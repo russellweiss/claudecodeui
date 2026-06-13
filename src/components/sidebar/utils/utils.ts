@@ -87,6 +87,7 @@ export const createSessionViewModel = (
     isGeminiSession: session.__provider === 'gemini',
     isOpenCodeSession: session.__provider === 'opencode',
     isGrokSession: session.__provider === 'grok',
+    isAgySession: session.__provider === 'agy',
     isActive: diffInMinutes < 10,
     sessionName: getSessionName(session, t),
     sessionTime: getSessionTime(session),
@@ -125,7 +126,12 @@ export const getAllSessions = (project: Project): SessionWithProvider[] => {
     __provider: 'grok' as const,
   }));
 
-  return [...claudeSessions, ...cursorSessions, ...codexSessions, ...geminiSessions, ...opencodeSessions, ...grokSessions].sort(
+  const agySessions = (project.agySessions || []).map((session) => ({
+    ...session,
+    __provider: 'agy' as const,
+  }));
+
+  return [...claudeSessions, ...cursorSessions, ...codexSessions, ...geminiSessions, ...opencodeSessions, ...grokSessions, ...agySessions].sort(
     (a, b) => getSessionDate(b).getTime() - getSessionDate(a).getTime(),
   );
 };

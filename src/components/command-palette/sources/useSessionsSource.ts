@@ -16,6 +16,7 @@ interface SessionsResponse {
   geminiSessions?: ProjectSession[];
   opencodeSessions?: ProjectSession[];
   grokSessions?: ProjectSession[];
+  agySessions?: ProjectSession[];
 }
 
 export function useSessionsSource(projectId: string | undefined, enabled: boolean) {
@@ -37,6 +38,7 @@ export function useSessionsSource(projectId: string | undefined, enabled: boolea
         ...(data.geminiSessions ?? []),
         ...(data.opencodeSessions ?? []),
         ...(data.grokSessions ?? []),
+        ...(data.agySessions ?? []),
       ];
       return all.map<SessionResult>((s) => ({
         id: s.id,

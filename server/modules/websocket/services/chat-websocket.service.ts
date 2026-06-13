@@ -31,12 +31,14 @@ type ChatWebSocketDependencies = {
   spawnGemini: (command: string, options: unknown, writer: WebSocketWriter) => Promise<unknown>;
   spawnOpenCode: (command: string, options: unknown, writer: WebSocketWriter) => Promise<unknown>;
   spawnGrok: (command: string, options: unknown, writer: WebSocketWriter) => Promise<unknown>;
+  spawnAgy: (command: string, options: unknown, writer: WebSocketWriter) => Promise<unknown>;
   abortClaudeSDKSession: (sessionId: string) => Promise<boolean>;
   abortCursorSession: (sessionId: string) => boolean;
   abortCodexSession: (sessionId: string) => boolean;
   abortGeminiSession: (sessionId: string) => boolean;
   abortOpenCodeSession: (sessionId: string) => boolean;
   abortGrokSession: (sessionId: string) => boolean;
+  abortAgySession: (sessionId: string) => boolean;
   resolveToolApproval: (
     requestId: string,
     payload: {
@@ -52,6 +54,7 @@ type ChatWebSocketDependencies = {
   isGeminiSessionActive: (sessionId: string) => boolean;
   isOpenCodeSessionActive: (sessionId: string) => boolean;
   isGrokSessionActive: (sessionId: string) => boolean;
+  isAgySessionActive: (sessionId: string) => boolean;
   reconnectSessionWriter: (sessionId: string, ws: WebSocket) => boolean;
   getPendingApprovalsForSession: (sessionId: string) => unknown[];
   getActiveClaudeSDKSessions: () => unknown;
@@ -60,13 +63,14 @@ type ChatWebSocketDependencies = {
   getActiveGeminiSessions: () => unknown;
   getActiveOpenCodeSessions: () => unknown;
   getActiveGrokSessions: () => unknown;
+  getActiveAgySessions: () => unknown;
 };
 
 /**
  * Normalizes potentially invalid provider names coming from websocket payloads.
  */
 function readProvider(value: unknown): LLMProvider {
-  if (value === 'claude' || value === 'cursor' || value === 'codex' || value === 'gemini' || value === 'opencode' || value === 'grok') {
+  if (value === 'claude' || value === 'cursor' || value === 'codex' || value === 'gemini' || value === 'opencode' || value === 'grok' || value === 'agy') {
     return value;
   }
 
@@ -152,6 +156,11 @@ export function handleChatConnection(
         return;
       }
 
+      if (messageType === 'agy-command') {
+        await dependencies.spawnAgy(data.command ?? '', data.options, writer);
+        return;
+      }
+
       if (messageType === 'cursor-resume') {
         await dependencies.spawnCursor(
           '',
@@ -180,6 +189,8 @@ export function handleChatConnection(
           success = dependencies.abortOpenCodeSession(sessionId);
         } else if (provider === 'grok') {
           success = dependencies.abortGrokSession(sessionId);
+        } else if (provider === 'agy') {
+          success = dependencies.abortAgySession(sessionId);
         } else {
           success = await dependencies.abortClaudeSDKSession(sessionId);
         }
@@ -240,6 +251,8 @@ export function handleChatConnection(
           isActive = dependencies.isOpenCodeSessionActive(sessionId);
         } else if (provider === 'grok') {
           isActive = dependencies.isGrokSessionActive(sessionId);
+        } else if (provider === 'agy') {
+          isActive = dependencies.isAgySessionActive(sessionId);
         } else {
           isActive = dependencies.isClaudeSDKSessionActive(sessionId);
           if (isActive) {
@@ -279,6 +292,7 @@ export function handleChatConnection(
             gemini: dependencies.getActiveGeminiSessions(),
             opencode: dependencies.getActiveOpenCodeSessions(),
             grok: dependencies.getActiveGrokSessions(),
+            agy: dependencies.getActiveAgySessions(),
           },
         });
       }

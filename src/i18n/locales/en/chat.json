@@ -20,7 +20,8 @@
     "codex": "Codex",
     "gemini": "Gemini",
     "opencode": "OpenCode",
-    "grok": "Grok"
+    "grok": "Grok",
+    "agy": "Agy"
   },
   "tools": {
     "settings": "Tool Settings",
@@ -157,6 +158,7 @@
       "gemini": "Ready to use Gemini with {{model}}. Start typing your message below.",
       "opencode": "Ready to use OpenCode with {{model}}. Start typing your message below.",
       "grok": "Ready to use Grok with {{model}}. Start typing your message below.",
+      "agy": "Ready to use Agy with {{model}}. Start typing your message below.",
       "default": "Select a provider above to begin"
     },
     "pressToSearch": "Press <kbd>{{shortcut}}</kbd> to search sessions, files, and commits"

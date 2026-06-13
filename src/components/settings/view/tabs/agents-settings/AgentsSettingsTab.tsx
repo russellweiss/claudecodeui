@@ -24,7 +24,7 @@ export default function AgentsSettingsTab({
   const [selectedCategory, setSelectedCategory] = useState<AgentCategory>('account');
 
   const visibleAgents = useMemo<AgentProvider[]>(() => {
-    return ['claude', 'cursor', 'codex', 'gemini', 'opencode', 'grok'];
+    return ['claude', 'cursor', 'codex', 'gemini', 'opencode', 'grok', 'agy'];
   }, []);
 
   const agentContextById = useMemo<Record<AgentProvider, AgentContext>>(() => ({
@@ -52,6 +52,10 @@ export default function AgentsSettingsTab({
       authStatus: providerAuthStatus.grok,
       onLogin: () => onProviderLogin('grok'),
     },
+    agy: {
+      authStatus: providerAuthStatus.agy,
+      onLogin: () => onProviderLogin('agy'),
+    },
   }), [
     onProviderLogin,
     providerAuthStatus.claude,
@@ -60,6 +64,7 @@ export default function AgentsSettingsTab({
     providerAuthStatus.gemini,
     providerAuthStatus.opencode,
     providerAuthStatus.grok,
+    providerAuthStatus.agy,
   ]);
 
   return (

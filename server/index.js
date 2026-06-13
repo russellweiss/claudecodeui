@@ -58,6 +58,12 @@ import {
     isGrokSessionActive,
     getActiveGrokSessions,
 } from './grok-cli.js';
+import {
+    spawnAgy,
+    abortAgySession,
+    isAgySessionActive,
+    getActiveAgySessions,
+} from './agy-cli.js';
 import sessionManager from './sessionManager.js';
 import {
     stripAnsiSequences,
@@ -117,12 +123,14 @@ const wss = createWebSocketServer(server, {
         spawnGemini,
         spawnOpenCode,
         spawnGrok,
+        spawnAgy,
         abortClaudeSDKSession,
         abortCursorSession,
         abortCodexSession,
         abortGeminiSession,
         abortOpenCodeSession,
         abortGrokSession,
+        abortAgySession,
         resolveToolApproval,
         isClaudeSDKSessionActive,
         isCursorSessionActive,
@@ -130,6 +138,7 @@ const wss = createWebSocketServer(server, {
         isGeminiSessionActive,
         isOpenCodeSessionActive,
         isGrokSessionActive,
+        isAgySessionActive,
         reconnectSessionWriter,
         getPendingApprovalsForSession,
         getActiveClaudeSDKSessions,
@@ -138,6 +147,7 @@ const wss = createWebSocketServer(server, {
         getActiveGeminiSessions,
         getActiveOpenCodeSessions,
         getActiveGrokSessions,
+        getActiveAgySessions,
     },
     shell: {
         getSessionById: (sessionId) => sessionManager.getSession(sessionId),

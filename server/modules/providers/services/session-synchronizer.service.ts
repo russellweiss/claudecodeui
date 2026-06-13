@@ -24,6 +24,7 @@ export const sessionSynchronizerService = {
       gemini: 0,
       opencode: 0,
       grok: 0,
+      agy: 0,
     };
     const failures: string[] = [];
 

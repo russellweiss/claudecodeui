@@ -45,6 +45,10 @@ const getProviderCommand = ({
     return 'grok login';
   }
 
+  if (provider === 'agy') {
+    return 'agy models';
+  }
+
   return 'gemini status';
 };
 
@@ -54,6 +58,7 @@ const getProviderTitle = (provider: LLMProvider) => {
   if (provider === 'codex') return 'Codex CLI Login';
   if (provider === 'opencode') return 'OpenCode CLI Login';
   if (provider === 'grok') return 'Grok CLI Login';
+  if (provider === 'agy') return 'Agy CLI Status';
   return 'Gemini CLI Configuration';
 };
 
