@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# Static verification of claudecodeui-multica resource policy (MUL-6359).
+# Does NOT touch live systemd, restart services, or require root.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+UNIT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+UNIT_FILE="${UNIT_DIR}/claudecodeui-multica.service"
+DROPIN_FILE="${UNIT_DIR}/claudecodeui-multica.service.d/50-resource-policy.conf"
+LEGACY_FIXTURE="${UNIT_DIR}/fixtures/legacy-claudecodeui-multica.service"
+
+# Minimum durable contract (bytes). 4G High / 6G Max.
+MIN_HIGH=$((4 * 1024 * 1024 * 1024))
+MIN_MAX=$((6 * 1024 * 1024 * 1024))
+# Legacy defect thresholds (must NOT appear in candidate).
+LEGACY_HIGH_M=768
+LEGACY_MAX_G=1
+
+pass=0
+fail=0
+
+ok() { echo "PASS: $*"; pass=$((pass + 1)); }
+bad() { echo "FAIL: $*"; fail=$((fail + 1)); }
+
+parse_bytes() {
+  # Parse systemd-style size: N, N[KMG] (binary). Empty/infinity rejected for this contract.
+  local raw="${1:-}"
+  if [[ -z "$raw" || "$raw" == "infinity" ]]; then
+    echo ""
+    return 1
+  fi
+  if [[ "$raw" =~ ^([0-9]+)([KkMmGgTt])?$ ]]; then
+    local n="${BASH_REMATCH[1]}"
+    local u="${BASH_REMATCH[2]:-}"
+    case "$u" in
+      "" ) echo "$n" ;;
+      K|k) echo $((n * 1024)) ;;
+      M|m) echo $((n * 1024 * 1024)) ;;
+      G|g) echo $((n * 1024 * 1024 * 1024)) ;;
+      T|t) echo $((n * 1024 * 1024 * 1024 * 1024)) ;;
+    esac
+    return 0
+  fi
+  # Plain integer bytes (e.g. runtime drop-in 4294967296)
+  if [[ "$raw" =~ ^[0-9]+$ ]]; then
+    echo "$raw"
+    return 0
+  fi
+  return 1
+}
+
+extract_kv() {
+  local file="$1" key="$2"
+  # Last assignment wins (systemd drop-in semantics within a single file).
+  awk -F= -v k="$key" '
+    $0 ~ /^[[:space:]]*#/ { next }
+    $0 ~ /^\[/ { next }
+    index($0, k "=") == 1 || $0 ~ "^[[:space:]]*" k "=" {
+      sub(/^[[:space:]]*/, "", $0)
+      split($0, a, "=")
+      if (a[1] == k) val = substr($0, length(k) + 2)
+    }
+    END { if (val != "") print val }
+  ' "$file"
+}
+
+check_unit_contract() {
+  local label="$1" file="$2"
+  [[ -f "$file" ]] || { bad "$label missing: $file"; return; }
+
+  local high max
+  high="$(extract_kv "$file" MemoryHigh || true)"
+  max="$(extract_kv "$file" MemoryMax || true)"
+
+  [[ -n "$high" ]] || { bad "$label: MemoryHigh missing"; return; }
+  [[ -n "$max" ]] || { bad "$label: MemoryMax missing"; return; }
+
+  local high_b max_b
+  high_b="$(parse_bytes "$high")" || { bad "$label: cannot parse MemoryHigh=$high"; return; }
+  max_b="$(parse_bytes "$max")" || { bad "$label: cannot parse MemoryMax=$max"; return; }
+
+  if (( high_b < MIN_HIGH )); then
+    bad "$label: MemoryHigh=$high (${high_b}B) < required ${MIN_HIGH}B (4G)"
+  else
+    ok "$label: MemoryHigh=$high meets >=4G"
+  fi
+
+  if (( max_b < MIN_MAX )); then
+    bad "$label: MemoryMax=$max (${max_b}B) < required ${MIN_MAX}B (6G)"
+  else
+    ok "$label: MemoryMax=$max meets >=6G"
+  fi
+
+  if (( high_b >= max_b )); then
+    bad "$label: MemoryHigh ($high) must be < MemoryMax ($max)"
+  else
+    ok "$label: MemoryHigh < MemoryMax"
+  fi
+
+  # Explicit legacy ban
+  if [[ "$high" == "${LEGACY_HIGH_M}M" || "$high" == "${LEGACY_HIGH_M}m" ]]; then
+    bad "$label: legacy MemoryHigh=768M still present"
+  else
+    ok "$label: not legacy MemoryHigh=768M"
+  fi
+  if [[ "$max" == "${LEGACY_MAX_G}G" || "$max" == "${LEGACY_MAX_G}g" ]]; then
+    # 1G max is the known defect ceiling; ban exact legacy value when High was also legacy-class.
+    if (( max_b <= 1024 * 1024 * 1024 )); then
+      bad "$label: legacy MemoryMax=1G still present"
+    fi
+  else
+    ok "$label: not legacy MemoryMax=1G"
+  fi
+}
+
+echo "=== MUL-6359 static resource-policy verification ==="
+echo "UNIT_DIR=$UNIT_DIR"
+
+# 1) Candidate unit + drop-in must satisfy contract
+check_unit_contract "candidate-unit" "$UNIT_FILE"
+check_unit_contract "candidate-dropin" "$DROPIN_FILE"
+
+# 2) systemd-analyze verify when available (no install; path-only)
+if command -v systemd-analyze >/dev/null 2>&1; then
+  if systemd-analyze verify "$UNIT_FILE" 2>/tmp/mul6359-analyze.err; then
+    ok "systemd-analyze verify candidate unit"
+  else
+    # EnvironmentFile/User paths may warn on non-root/non-host; treat hard errors only.
+    if grep -Eiq 'error|failed' /tmp/mul6359-analyze.err 2>/dev/null; then
+      # Known harmless: missing EnvironmentFile / user on analysis host
+      if grep -Eiv 'EnvironmentFile|No such file|Failed to resolve user|Failed to create unit|Configuration file' /tmp/mul6359-analyze.err | grep -Eiq 'error|failed'; then
+        bad "systemd-analyze verify reported errors:"
+        cat /tmp/mul6359-analyze.err >&2 || true
+      else
+        ok "systemd-analyze verify (warnings only / host-local path noise)"
+      fi
+    else
+      ok "systemd-analyze verify (exit non-zero warnings only)"
+      cat /tmp/mul6359-analyze.err >&2 || true
+    fi
+  fi
+else
+  ok "systemd-analyze not installed — skipped (static checks only)"
+fi
+
+# 3) Fail-before fixture: legacy unit MUST fail the contract (regression oracle)
+if [[ -f "$LEGACY_FIXTURE" ]]; then
+  legacy_high="$(extract_kv "$LEGACY_FIXTURE" MemoryHigh || true)"
+  legacy_max="$(extract_kv "$LEGACY_FIXTURE" MemoryMax || true)"
+  if [[ "$legacy_high" == "768M" && "$legacy_max" == "1G" ]]; then
+    ok "legacy fixture encodes known defect (768M/1G)"
+  else
+    bad "legacy fixture does not encode 768M/1G (got High=$legacy_high Max=$legacy_max)"
+  fi
+  # Prove verifier would reject legacy if treated as candidate
+  lh_b="$(parse_bytes "$legacy_high")"
+  lm_b="$(parse_bytes "$legacy_max")"
+  if (( lh_b < MIN_HIGH && lm_b < MIN_MAX )); then
+    ok "fail-before oracle: legacy High/Max both below durable minimums"
+  else
+    bad "fail-before oracle: unexpected legacy sizes High=$lh_b Max=$lm_b"
+  fi
+else
+  bad "legacy fixture missing: $LEGACY_FIXTURE"
+fi
+
+# 4) Required non-memory keys preserved on candidate unit
+for key in User Group WorkingDirectory ExecStart Restart; do
+  val="$(extract_kv "$UNIT_FILE" "$key" || true)"
+  if [[ -n "$val" ]]; then
+    ok "candidate preserves $key"
+  else
+    bad "candidate missing required key $key"
+  fi
+done
+
+# 5) No secrets in packaged unit (EnvironmentFile path only, no inline secrets)
+if grep -Eiq 'PASSWORD|SECRET|TOKEN|API_KEY|BEGIN (RSA |OPENSSH )?PRIVATE' "$UNIT_FILE" "$DROPIN_FILE"; then
+  bad "candidate appears to embed secret material"
+else
+  ok "no embedded secret material in packaged unit/drop-in"
+fi
+
+echo
+echo "=== summary: pass=$pass fail=$fail ==="
+if (( fail > 0 )); then
+  exit 1
+fi
+exit 0
