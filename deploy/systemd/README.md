@@ -66,6 +66,7 @@ Expect exit 0. The script:
 - optionally runs `systemd-analyze verify` when present
 - checks no embedded secrets
 - checks installer safety contracts (root:root 0644 install, `--runtime` headroom, dry-run read-only)
+- checks verifier/installer have no fixed `/tmp` write paths (write-free dry-run)
 
 ## Install (FORBIDDEN until independent review + human authority)
 
@@ -75,7 +76,7 @@ After different-provider review PASS on the exact candidate SHA and explicit
 install authority:
 
 ```bash
-# dry-run (read-only: no backup dir, no /etc writes, no daemon-reload)
+# dry-run (read-only: no backup dir, no /etc writes, no /tmp capture files, no daemon-reload)
 sudo MUL6359_INSTALL_AUTHORIZED=yes \
   ./deploy/systemd/scripts/install-resource-policy.sh dry-run
 

@@ -27,11 +27,11 @@ if [[ "$(id -u)" -ne 0 ]]; then
   exit 1
 fi
 
-"${SCRIPT_DIR}/verify-resource-policy.sh"
-
-# dry-run is read-only: no backup dir, no copies, no daemon-reload.
+# Validate mode early. dry-run is fully write-free after authorization checks:
+# verify-resource-policy.sh captures systemd-analyze in memory only (no /tmp files).
 case "$MODE" in
   dry-run)
+    "${SCRIPT_DIR}/verify-resource-policy.sh"
     echo "DRY-RUN (read-only) would install with root:root 0644:"
     echo "  full:   $UNIT_SRC -> $UNIT_DST"
     echo "  dropin: $DROPIN_SRC -> $DROPIN_DST"
@@ -43,6 +43,7 @@ case "$MODE" in
     exit 0
     ;;
   full|dropin)
+    "${SCRIPT_DIR}/verify-resource-policy.sh"
     ;;
   *)
     echo "Usage: $0 [full|dropin|dry-run]" >&2

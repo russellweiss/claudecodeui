@@ -1,9 +1,9 @@
 MUL-6359 artifact SHA-256 manifest
-GeneratedAtUTC: 2026-08-03T14:57:29Z
+GeneratedAtUTC: 2026-08-03T15:16:17Z
 Worktree: /home/multica/multica_workspaces/42cbd717-19a3-46ef-9aa6-d645ac259a48/da149de6/workdir/claudecodeui-mul-6359
 Branch: mul-6359-cloudcli-resource-policy
 BaseSHA: 89b6d372c611863e45fcfb04f9b8fa418435d9ea
-SupersedesCandidate: 285eb6b0be9950c423aa87835a578131db143786
+SupersedesCandidate: bf37954ebfa96fed384e2e80cde297b44051fc1d
 Note: this manifest file is excluded from its own hash list.
 
 97ae713d28b86911f1d8c1a0bf47f2cac4bdbe9cac57dcaaf769a55131fef59a  deploy/systemd/claudecodeui-multica.service
@@ -11,7 +11,7 @@ Note: this manifest file is excluded from its own hash list.
 4fbc78116d1cf8f0bb2c08b59053a90a4b40696a0669048cea19e1efba4252ea  deploy/systemd/evidence/fail-before-20260803.txt
 f4f97dee9bc1f76e965dadc1c27395ff6da2079380804d1ce664f0887e549cbe  deploy/systemd/evidence/live-unit-sha256-before.txt
 ad1be741edda4683038d340dd0d178b99a4cf5fc79a5c278d22b4aa971fa23ee  deploy/systemd/fixtures/legacy-claudecodeui-multica.service
-65d13c06a50a12dfa347d759c57a3d94260cffe87166330b4ae549ea8596ff3e  deploy/systemd/README.md
+2299e4198f3bb10ce6e6b7b6891f1c6389df0d1084930fce5796ca24a88d02e5  deploy/systemd/README.md
 f34d466773859d6d378be0557c595e94f038ba6a9e0ee6802e793da16287ad5d  deploy/systemd/ROLLBACK.md
-910ee6217bc2bce4139fec09180db3a45b3d62ffca8e0563e52654ca7256e0ba  deploy/systemd/scripts/install-resource-policy.sh
-aea79afe4c7d4150fafc743055e1b9680a12744b90eb6b92884963b914e005c4  deploy/systemd/scripts/verify-resource-policy.sh
+acd16c0049b1eeab69f7c34953500a78f06e784b5002c599b1b89218f7717745  deploy/systemd/scripts/install-resource-policy.sh
+0f39b062d6571e4824d5a7602ea3d59ba11339dfdd94da2c28159b1fd73df9db  deploy/systemd/scripts/verify-resource-policy.sh

@@ -120,23 +120,26 @@ echo "UNIT_DIR=$UNIT_DIR"
 check_unit_contract "candidate-unit" "$UNIT_FILE"
 check_unit_contract "candidate-dropin" "$DROPIN_FILE"
 
-# 2) systemd-analyze verify when available (no install; path-only)
+# 2) systemd-analyze verify when available (no install; write-free — capture in memory only)
+# Do NOT redirect to a filesystem path: authorized dry-run must remain write-free.
 if command -v systemd-analyze >/dev/null 2>&1; then
-  if systemd-analyze verify "$UNIT_FILE" 2>/tmp/mul6359-analyze.err; then
+  analyze_rc=0
+  analyze_out="$(systemd-analyze verify "$UNIT_FILE" 2>&1)" || analyze_rc=$?
+  if (( analyze_rc == 0 )); then
     ok "systemd-analyze verify candidate unit"
   else
     # EnvironmentFile/User paths may warn on non-root/non-host; treat hard errors only.
-    if grep -Eiq 'error|failed' /tmp/mul6359-analyze.err 2>/dev/null; then
+    if printf '%s\n' "$analyze_out" | grep -Eiq 'error|failed'; then
       # Known harmless: missing EnvironmentFile / user on analysis host
-      if grep -Eiv 'EnvironmentFile|No such file|Failed to resolve user|Failed to create unit|Configuration file' /tmp/mul6359-analyze.err | grep -Eiq 'error|failed'; then
+      if printf '%s\n' "$analyze_out" | grep -Eiv 'EnvironmentFile|No such file|Failed to resolve user|Failed to create unit|Configuration file' | grep -Eiq 'error|failed'; then
         bad "systemd-analyze verify reported errors:"
-        cat /tmp/mul6359-analyze.err >&2 || true
+        printf '%s\n' "$analyze_out" >&2 || true
       else
         ok "systemd-analyze verify (warnings only / host-local path noise)"
       fi
     else
       ok "systemd-analyze verify (exit non-zero warnings only)"
-      cat /tmp/mul6359-analyze.err >&2 || true
+      printf '%s\n' "$analyze_out" >&2 || true
     fi
   fi
 else
@@ -181,10 +184,32 @@ else
   ok "no embedded secret material in packaged unit/drop-in"
 fi
 
-# 6) Installer / docs safety contracts (MUL-6362 REQUEST_CHANGES regression guards)
+# 6) Installer / docs safety contracts (MUL-6362 / MUL-6369 REQUEST_CHANGES regression guards)
 INSTALL_SCRIPT="${UNIT_DIR}/scripts/install-resource-policy.sh"
+VERIFY_SCRIPT="${UNIT_DIR}/scripts/verify-resource-policy.sh"
 README_FILE="${UNIT_DIR}/README.md"
 ROLLBACK_FILE="${UNIT_DIR}/ROLLBACK.md"
+
+# 6a) Verifier itself must be write-free (no fixed /tmp capture paths).
+# Use a simple scan: any non-comment line that performs shell redirection into /tmp.
+if [[ -f "$VERIFY_SCRIPT" ]]; then
+  tmp_hits="$(
+    awk '
+      /^[[:space:]]*#/ { next }
+      # Ignore this self-check section strings and documentation of the ban.
+      /tmp_root=|tmp_hits=|write-free|no fixed|no \/tmp filesystem|redirects to \/tmp/ { next }
+      /(^|[^[:alnum:]])(>>?|2>>?)[[:space:]]*\/tmp\// { print NR ":" $0 }
+    ' "$VERIFY_SCRIPT" || true
+  )"
+  if [[ -n "$tmp_hits" ]]; then
+    bad "verifier redirects to /tmp filesystem paths (breaks write-free dry-run)"
+    printf '%s\n' "$tmp_hits" >&2
+  else
+    ok "verifier has no /tmp filesystem redirects (write-free capture)"
+  fi
+else
+  bad "verifier script missing: $VERIFY_SCRIPT"
+fi
 
 if [[ -f "$INSTALL_SCRIPT" ]]; then
   # Must install privileged destinations as root:root 0644 (not cp -a of multica-owned sources).
@@ -221,6 +246,19 @@ if [[ -f "$INSTALL_SCRIPT" ]]; then
     ok "dry-run branch precedes backup directory creation (read-only dry-run)"
   else
     bad "dry-run is not ordered before backup writes (dry=$dry_line mkdir=$mkdir_line)"
+  fi
+  # dry-run must not write fixed /tmp paths from the installer itself.
+  install_tmp_hits="$(
+    awk '
+      /^[[:space:]]*#/ { next }
+      /(^|[^[:alnum:]])(>>?|2>>?)[[:space:]]*\/tmp\// { print NR ":" $0 }
+    ' "$INSTALL_SCRIPT" || true
+  )"
+  if [[ -n "$install_tmp_hits" ]]; then
+    bad "installer itself writes fixed /tmp paths"
+    printf '%s\n' "$install_tmp_hits" >&2
+  else
+    ok "installer has no fixed /tmp write paths"
   fi
   # Allow prohibition lines; ban instructional use of revert as cleanup.
   if grep -E 'systemctl[[:space:]]+revert' "$INSTALL_SCRIPT" | grep -Eiv 'do NOT use|Do not use|never use|must not'; then
