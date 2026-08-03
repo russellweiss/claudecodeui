@@ -181,6 +181,81 @@ else
   ok "no embedded secret material in packaged unit/drop-in"
 fi
 
+# 6) Installer / docs safety contracts (MUL-6362 REQUEST_CHANGES regression guards)
+INSTALL_SCRIPT="${UNIT_DIR}/scripts/install-resource-policy.sh"
+README_FILE="${UNIT_DIR}/README.md"
+ROLLBACK_FILE="${UNIT_DIR}/ROLLBACK.md"
+
+if [[ -f "$INSTALL_SCRIPT" ]]; then
+  # Must install privileged destinations as root:root 0644 (not cp -a of multica-owned sources).
+  if grep -E 'cp[[:space:]]+-a[[:space:]].*(/etc/systemd|UNIT_DST|DROPIN_DST|dstdir)' "$INSTALL_SCRIPT"; then
+    bad "installer uses cp -a toward systemd destinations"
+  else
+    ok "installer does not cp -a into systemd destinations"
+  fi
+  if grep -Eq 'install[[:space:]]+-o[[:space:]]+root[[:space:]]+-g[[:space:]]+root[[:space:]]+-m[[:space:]]+0644' "$INSTALL_SCRIPT"; then
+    ok "installer uses install -o root -g root -m 0644"
+  else
+    bad "installer missing explicit root:root 0644 install"
+  fi
+  if grep -Eq 'stat -c|%U|%G|%a' "$INSTALL_SCRIPT" && grep -Eq 'root:root|expected root' "$INSTALL_SCRIPT"; then
+    ok "installer verifies destination ownership/mode before reload"
+  else
+    bad "installer does not verify destination ownership/mode"
+  fi
+  # Temporary headroom must be runtime-only.
+  if grep -Eq 'set-property[[:space:]]+--runtime' "$INSTALL_SCRIPT"; then
+    ok "installer documents set-property --runtime for headroom"
+  else
+    bad "installer missing set-property --runtime for temporary headroom"
+  fi
+  if grep -Eq 'set-property[[:space:]]+claudecodeui-multica' "$INSTALL_SCRIPT"; then
+    bad "installer still documents bare set-property (persists unversioned override)"
+  else
+    ok "installer has no bare set-property without --runtime"
+  fi
+  # dry-run must be handled before backup/mkdir mutating paths.
+  dry_line="$(grep -n 'dry-run)' "$INSTALL_SCRIPT" | head -1 | cut -d: -f1 || true)"
+  mkdir_line="$(grep -n 'mkdir -p "\$BACKUP_DIR"' "$INSTALL_SCRIPT" | head -1 | cut -d: -f1 || true)"
+  if [[ -n "$dry_line" && -n "$mkdir_line" && "$dry_line" -lt "$mkdir_line" ]]; then
+    ok "dry-run branch precedes backup directory creation (read-only dry-run)"
+  else
+    bad "dry-run is not ordered before backup writes (dry=$dry_line mkdir=$mkdir_line)"
+  fi
+  # Allow prohibition lines; ban instructional use of revert as cleanup.
+  if grep -E 'systemctl[[:space:]]+revert' "$INSTALL_SCRIPT" | grep -Eiv 'do NOT use|Do not use|never use|must not'; then
+    bad "installer suggests systemctl revert (can remove durable drop-ins)"
+  else
+    ok "installer does not recommend systemctl revert as cleanup"
+  fi
+else
+  bad "installer script missing: $INSTALL_SCRIPT"
+fi
+
+for doc in "$README_FILE" "$ROLLBACK_FILE"; do
+  base="$(basename "$doc")"
+  if [[ -f "$doc" ]]; then
+    if grep -Eq 'set-property[[:space:]]+--runtime' "$doc"; then
+      ok "$base documents set-property --runtime"
+    else
+      bad "$base missing set-property --runtime"
+    fi
+    # Ban bare set-property examples that omit --runtime for this unit.
+    if grep -E 'set-property[[:space:]]+claudecodeui-multica|set-property \\' "$doc" | grep -v -- '--runtime' | grep -Eq 'set-property'; then
+      bad "$base still has set-property without --runtime"
+    else
+      ok "$base has no bare set-property for temporary headroom"
+    fi
+    if grep -Eq 'systemctl[[:space:]]+revert' "$doc" && ! grep -Eq 'Do not.*systemctl revert|do not use.*systemctl revert|Do \*\*not\*\* use `systemctl revert' "$doc"; then
+      bad "$base mentions systemctl revert without prohibition"
+    else
+      ok "$base does not recommend systemctl revert as cleanup"
+    fi
+  else
+    bad "doc missing: $doc"
+  fi
+done
+
 echo
 echo "=== summary: pass=$pass fail=$fail ==="
 if (( fail > 0 )); then

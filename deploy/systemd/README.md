@@ -65,6 +65,7 @@ Expect exit 0. The script:
 - runs fail-before oracle against the legacy fixture
 - optionally runs `systemd-analyze verify` when present
 - checks no embedded secrets
+- checks installer safety contracts (root:root 0644 install, `--runtime` headroom, dry-run read-only)
 
 ## Install (FORBIDDEN until independent review + human authority)
 
@@ -74,28 +75,46 @@ After different-provider review PASS on the exact candidate SHA and explicit
 install authority:
 
 ```bash
-# dry-run
+# dry-run (read-only: no backup dir, no /etc writes, no daemon-reload)
 sudo MUL6359_INSTALL_AUTHORIZED=yes \
   ./deploy/systemd/scripts/install-resource-policy.sh dry-run
 
 # preferred: full unit replace + daemon-reload (does NOT restart)
+# installs as root:root 0644 (never cp -a from multica-owned sources)
 sudo MUL6359_INSTALL_AUTHORIZED=yes \
   ./deploy/systemd/scripts/install-resource-policy.sh full
 
-# alternative: memory drop-in only
+# alternative: memory drop-in only (also root:root 0644)
 sudo MUL6359_INSTALL_AUTHORIZED=yes \
   ./deploy/systemd/scripts/install-resource-policy.sh dropin
 ```
 
-To apply memory limits **without** restarting active sessions (if the
-temporary `/run` override is still present, replace it carefully):
+### Live headroom (runtime-only, no unversioned persist)
+
+After the durable unit/drop-in is installed and `daemon-reload` has run, you may
+align the **running** cgroup without a restart. Use **`--runtime`** so the
+override lands only under `/run` and does **not** create a persistent
+unversioned file under `/etc`:
 
 ```bash
-# after persistent unit/drop-in installed + daemon-reload:
-sudo systemctl set-property claudecodeui-multica.service MemoryHigh=4G MemoryMax=6G
-# when persistent unit matches, clear temporary overrides on next reboot
-# or: sudo systemctl revert claudecodeui-multica.service  # only if safe
+sudo systemctl set-property --runtime \
+  claudecodeui-multica.service MemoryHigh=4G MemoryMax=6G
 ```
+
+Do **not** omit `--runtime` for temporary headroom: bare `systemctl set-property`
+persists overrides on disk for future boots (systemd 255+).
+
+### Mode-specific cleanup (never blind `systemctl revert`)
+
+| Goal | Safe action |
+|------|-------------|
+| Clear **runtime-only** temporary headroom | Remove only `/run/systemd/system.control/claudecodeui-multica.service.d/50-MemoryHigh.conf` and `50-MemoryMax.conf`, then `systemctl daemon-reload` |
+| Remove **durable** drop-in install path | Remove only `/etc/systemd/system/claudecodeui-multica.service.d/50-resource-policy.conf`, then `daemon-reload` |
+| Restore previous full unit | Copy backup from `/var/backups/claudecodeui-multica-mul-6359/` with `install -o root -g root -m 0644`, then `daemon-reload` |
+
+**Do not** use `systemctl revert claudecodeui-multica.service` for routine
+cleanup — it can remove both runtime and durable drop-ins, including the
+version-controlled durable path under `/etc`.
 
 Coordinated restart (kills sessions — schedule intentionally):
 
@@ -107,29 +126,25 @@ Post-install verify:
 
 ```bash
 systemctl show claudecodeui-multica.service -p MemoryHigh -p MemoryMax -p MemoryCurrent -p DropInPaths
+stat -c '%U:%G %a %n' /etc/systemd/system/claudecodeui-multica.service
+# if drop-in path:
+stat -c '%U:%G %a %n' /etc/systemd/system/claudecodeui-multica.service.d/50-resource-policy.conf
 ```
 
 ## Rollback
 
+See [ROLLBACK.md](./ROLLBACK.md) for the full procedure. Summary:
+
 1. Restore backed-up unit from `/var/backups/claudecodeui-multica-mul-6359/`
-   (installer writes `claudecodeui-multica.service.<UTC>`).
-2. Or re-copy the legacy fixture resource lines (not recommended long-term):
-
-   ```ini
-   MemoryMax=1G
-   MemoryHigh=768M
-   ```
-
+   with `install -o root -g root -m 0644` (not `cp -a` from an untrusted tree).
+2. Or remove only the durable drop-in path if that install mode was used.
 3. `systemctl daemon-reload`
-4. Re-apply temporary headroom if control-plane pressure returns:
+4. Re-apply **runtime-only** temporary headroom if needed:
 
    ```bash
-   sudo systemctl set-property claudecodeui-multica.service MemoryHigh=4G MemoryMax=6G
+   sudo systemctl set-property --runtime \
+     claudecodeui-multica.service MemoryHigh=4G MemoryMax=6G
    ```
-
-5. If drop-in path was used: remove
-   `/etc/systemd/system/claudecodeui-multica.service.d/50-resource-policy.conf`
-   then `daemon-reload`.
 
 ## Forbidden during authoring
 
@@ -138,6 +153,8 @@ systemctl show claudecodeui-multica.service -p MemoryHigh -p MemoryMax -p Memory
 - Do not stop legitimate CloudCLI / Agy sessions
 - Do not persistently install without independent review + authority
 - Do not embed or expose credentials (`EnvironmentFile` path only)
+- Do not use bare `systemctl set-property` (without `--runtime`) for temporary headroom
+- Do not use `systemctl revert` as cleanup for this service
 
 ## UI gate
 
