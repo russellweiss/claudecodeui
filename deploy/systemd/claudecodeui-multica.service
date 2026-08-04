@@ -1,0 +1,36 @@
+[Unit]
+Description=Claude Code UI (multica — sees Multica-dispatched sessions)
+After=network.target
+
+[Service]
+Type=simple
+User=multica
+Group=multica
+WorkingDirectory=/home/multica/claudecodeui
+ExecStart=/usr/bin/node dist-server/server/index.js
+Restart=always
+RestartSec=10
+EnvironmentFile=/root/.service-creds/claudecodeui-multica.env
+Environment=PATH=/home/multica/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# Resource contract (MUL-6359):
+# Legacy MemoryHigh=768M / MemoryMax=1G caused mem_cgroup soft-reclaim stalls
+# under Multica task load (observed memory.current ~1.0–1.06G steady, peak
+# thrash near 838M under the old High). Durable policy matches the measured
+# post-fault temporary envelope and sibling claudecodeui.service hardening on
+# Wake (MemoryHigh=4G, MemoryMax=6G). Host has ~68Gi available; Max is <10%.
+MemoryMax=6G
+MemoryHigh=4G
+CPUQuota=50%
+LimitNOFILE=4096
+OOMScoreAdjust=500
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=false
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+StartLimitInterval=300
+StartLimitBurst=5
+
+[Install]
+WantedBy=multi-user.target

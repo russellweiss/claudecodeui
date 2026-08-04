@@ -1,0 +1,106 @@
+MUL-6359 fail-before evidence
+CapturedAtUTC: 2026-08-03T14:35:56Z
+Host: wake
+Kernel: 6.8.0-136-generic
+
+=== free -h ===
+               total        used        free      shared  buff/cache   available
+Mem:            89Gi        22Gi       1.1Gi       393Mi        68Gi        67Gi
+Swap:          8.0Gi       8.0Gi          0B
+
+=== nproc ===
+32
+
+=== systemctl show claudecodeui-multica.service (resource fields) ===
+MainPID=364964
+ExecMainStartTimestamp=Fri 2026-07-31 06:32:47 EDT
+MemoryCurrent=1020567552
+CPUQuotaPerSecUSec=500ms
+MemoryHigh=4294967296
+MemoryMax=6442450944
+Id=claudecodeui-multica.service
+ActiveState=active
+SubState=running
+FragmentPath=/etc/systemd/system/claudecodeui-multica.service
+DropInPaths=/run/systemd/system.control/claudecodeui-multica.service.d/50-MemoryHigh.conf /run/systemd/system.control/claudecodeui-multica.service.d/50-MemoryMax.conf
+
+=== unit file on disk (canonical live source before repair) ===
+Path: /etc/systemd/system/claudecodeui-multica.service
+-rw-r--r-- 1 root root 733 Apr 23 12:56 /etc/systemd/system/claudecodeui-multica.service
+--- content ---
+[Unit]
+Description=Claude Code UI (multica — sees Multica-dispatched sessions)
+After=network.target
+
+[Service]
+Type=simple
+User=multica
+Group=multica
+WorkingDirectory=/home/multica/claudecodeui
+ExecStart=/usr/bin/node dist-server/server/index.js
+Restart=always
+RestartSec=10
+EnvironmentFile=/root/.service-creds/claudecodeui-multica.env
+Environment=PATH=/home/multica/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MemoryMax=1G
+MemoryHigh=768M
+CPUQuota=50%
+LimitNOFILE=4096
+OOMScoreAdjust=500
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=false
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+StartLimitInterval=300
+StartLimitBurst=5
+
+[Install]
+WantedBy=multi-user.target
+
+=== runtime drop-ins (temporary non-persistent override) ===
+total 8
+drwxr-xr-x 2 root root  80 Aug  3 10:31 .
+drwxr-xr-x 3 root root  60 Aug  3 10:25 ..
+-rw-r--r-- 1 root root 153 Aug  3 10:31 50-MemoryHigh.conf
+-rw-r--r-- 1 root root 152 Aug  3 10:31 50-MemoryMax.conf
+--- /run/systemd/system.control/claudecodeui-multica.service.d/50-MemoryHigh.conf ---
+# This is a drop-in unit file extension, created via "systemctl set-property"
+# or an equivalent operation. Do not edit.
+[Service]
+MemoryHigh=4294967296
+--- /run/systemd/system.control/claudecodeui-multica.service.d/50-MemoryMax.conf ---
+# This is a drop-in unit file extension, created via "systemctl set-property"
+# or an equivalent operation. Do not edit.
+[Service]
+MemoryMax=6442450944
+
+=== cgroup memory files ===
+memory.current=1020567552
+memory.high=4294967296
+memory.max=6442450944
+memory.peak=3340591104
+
+=== sibling claudecodeui.service.d/hardening.conf (operational precedent) ===
+[Service]
+Environment=PATH=/home/openclaw/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MemoryMax=6G
+MemoryHigh=4G
+CPUQuota=200%
+LimitNOFILE=4096
+OOMScoreAdjust=500
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=false
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestartSec=10
+StartLimitInterval=300
+StartLimitBurst=5
+
+=== discovery: version-controlled sources (pre-repair) ===
+Result: NO prior version-controlled definition found.
+Live sole source: /etc/systemd/system/claudecodeui-multica.service (mtime 2026-04-23 12:56:50.215130389 -0400)
+Not present in claudecodeui git tree, /etc/wake, or zen-config non-archive manifests at discovery time.

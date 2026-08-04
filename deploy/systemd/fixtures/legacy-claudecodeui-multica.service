@@ -1,0 +1,6 @@
+# Fail-before fixture: exact resource lines from the defective live unit
+# captured 2026-08-03 from /etc/systemd/system/claudecodeui-multica.service
+# (non-resource keys omitted for oracle focus; full live copy is in evidence/).
+[Service]
+MemoryMax=1G
+MemoryHigh=768M
